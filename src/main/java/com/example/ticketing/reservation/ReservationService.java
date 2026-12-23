@@ -113,7 +113,7 @@ public class ReservationService {
     }
 
     private void recordAction(UUID actorId, ReservationAction action, Reservation reservation) {
-        audit.record(actorId, action.auditAction(), AuditResourceType.RESERVATION, reservation.getId());
+        audit.log(actorId, action.auditAction(), AuditResourceType.RESERVATION, reservation.getId());
         publisher.publishEvent(new ReservationChanged(action));
     }
 }

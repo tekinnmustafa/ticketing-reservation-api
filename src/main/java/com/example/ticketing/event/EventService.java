@@ -137,7 +137,7 @@ public class EventService {
     }
 
     private void recordAction(CurrentUser user, AuditAction action, Event event) {
-        audit.record(user.id(), action, AuditResourceType.EVENT, event.getId());
+        audit.log(user.id(), action, AuditResourceType.EVENT, event.getId());
     }
 
     private static NotFoundException eventNotFound() {

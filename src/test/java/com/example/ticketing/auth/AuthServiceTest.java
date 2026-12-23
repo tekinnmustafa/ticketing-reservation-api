@@ -74,13 +74,14 @@ class AuthServiceTest {
     @Test
     void checksAPasswordEvenIfTheEmailIsUnknown() {
         when(users.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
+        LoginRequest request = new LoginRequest("nobody@example.com", "secret");
 
         assertThatExceptionOfType(UnauthorizedException.class)
-                .isThrownBy(() -> authService.login(new LoginRequest("nobody@example.com", "secret")))
+                .isThrownBy(() -> authService.login(request))
                 .returns(ErrorCode.INVALID_CREDENTIALS, UnauthorizedException::getCode);
 
         verify(passwordEncoder).matches("secret", DUMMY_HASH);
-        verify(audit).record(null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, null);
+        verify(audit).log(null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, null);
     }
 
     @Test
@@ -88,9 +89,9 @@ class AuthServiceTest {
         User user = new User("ada@example.com", "real-hash", Set.of(Role.CUSTOMER), NOW);
         when(users.findByEmail("ada@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("wrong", "real-hash")).thenReturn(false);
+        LoginRequest request = new LoginRequest("ada@example.com", "wrong");
 
-        assertThatExceptionOfType(UnauthorizedException.class)
-                .isThrownBy(() -> authService.login(new LoginRequest("ada@example.com", "wrong")));
+        assertThatExceptionOfType(UnauthorizedException.class).isThrownBy(() -> authService.login(request));
 
         verify(refreshTokens, never()).save(any());
         assertThat(user.getLastLoginAt()).isNull();
@@ -114,11 +115,12 @@ class AuthServiceTest {
     void reportsAConflictIfAnotherRequestRegistersTheEmailFirst() {
         when(users.existsByEmail("ada@example.com")).thenReturn(false);
         when(users.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_users_email"));
+        RegisterRequest request = new RegisterRequest("ada@example.com", "password", null);
 
         assertThatExceptionOfType(ConflictException.class)
-                .isThrownBy(() -> authService.register(new RegisterRequest("ada@example.com", "password", null)))
+                .isThrownBy(() -> authService.register(request))
                 .returns(ErrorCode.EMAIL_ALREADY_REGISTERED, ConflictException::getCode);
 
-        verify(audit, never()).record(any(), eq(AuditAction.USER_REGISTERED), any(), any());
+        verify(audit, never()).log(any(), eq(AuditAction.USER_REGISTERED), any(), any());
     }
 }

@@ -68,7 +68,7 @@ public class AuthService {
             // A concurrent request registered the email after the check above; the unique constraint caught it.
             throw emailAlreadyRegistered();
         }
-        audit.record(user.getId(), AuditAction.USER_REGISTERED, AuditResourceType.USER, user.getId());
+        audit.log(user.getId(), AuditAction.USER_REGISTERED, AuditResourceType.USER, user.getId());
         return UserResponse.from(user);
     }
 
@@ -82,14 +82,14 @@ public class AuthService {
 
         if (candidate.isEmpty() || !passwordMatches) {
             UUID attemptedUserId = candidate.map(User::getId).orElse(null);
-            audit.record(null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, attemptedUserId);
+            audit.log(null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, attemptedUserId);
             throw new UnauthorizedException(ErrorCode.INVALID_CREDENTIALS, "Email or password is incorrect");
         }
 
         User user = candidate.get();
         Instant now = clock.instant();
         user.recordLogin(now);
-        audit.record(user.getId(), AuditAction.LOGIN_SUCCEEDED, AuditResourceType.USER, user.getId());
+        audit.log(user.getId(), AuditAction.LOGIN_SUCCEEDED, AuditResourceType.USER, user.getId());
         return issueTokens(user, UUID.randomUUID(), now);
     }
 
@@ -107,12 +107,12 @@ public class AuthService {
 
         if (refreshTokens.revokeIfActive(tokenId, now) == 0) {
             refreshTokens.revokeFamily(token.getFamilyId(), now);
-            audit.record(userId, AuditAction.REFRESH_TOKEN_REUSED, AuditResourceType.USER, userId);
+            audit.log(userId, AuditAction.REFRESH_TOKEN_REUSED, AuditResourceType.USER, userId);
             throw TokenService.invalidRefreshToken();
         }
 
         User user = users.findById(userId).orElseThrow(TokenService::invalidRefreshToken);
-        audit.record(userId, AuditAction.TOKEN_REFRESHED, AuditResourceType.USER, userId);
+        audit.log(userId, AuditAction.TOKEN_REFRESHED, AuditResourceType.USER, userId);
         return issueTokens(user, token.getFamilyId(), now);
     }
 

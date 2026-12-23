@@ -43,10 +43,11 @@ class TokenServiceTest {
     @Test
     void accessTokenExpires() {
         String token = tokenServiceAt(NOW).createAccessToken(user, NOW);
+        Instant expiry = NOW.plus(ACCESS_TTL);
+        Instant tooLate = expiry.plusSeconds(1);
 
-        assertThat(decodeAccessToken(token, NOW.plus(ACCESS_TTL).minusSeconds(1))).isNotNull();
-        assertThatExceptionOfType(JwtException.class)
-                .isThrownBy(() -> decodeAccessToken(token, NOW.plus(ACCESS_TTL).plusSeconds(1)));
+        assertThat(decodeAccessToken(token, expiry.minusSeconds(1))).isNotNull();
+        assertThatExceptionOfType(JwtException.class).isThrownBy(() -> decodeAccessToken(token, tooLate));
     }
 
     @Test

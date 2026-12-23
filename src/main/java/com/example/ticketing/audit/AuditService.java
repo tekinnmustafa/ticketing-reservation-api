@@ -29,7 +29,7 @@ public class AuditService {
      * @param resourceId the affected resource, or null if it does not exist
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void record(UUID actorId, AuditAction action, AuditResourceType resourceType, UUID resourceId) {
+    public void log(UUID actorId, AuditAction action, AuditResourceType resourceType, UUID resourceId) {
         ClientInfo client = clientInfoProvider.current();
         auditLogs.save(new AuditLog(
                 actorId, action, resourceType, resourceId, client.ip(), client.userAgent(), clock.instant()));

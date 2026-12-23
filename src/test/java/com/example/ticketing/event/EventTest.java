@@ -50,8 +50,10 @@ class EventTest {
 
     @Test
     void cannotBeChangedFromTheMomentItStarts() {
+        Instant newEnd = STARTS_AT.plusSeconds(1);
+
         assertThatExceptionOfType(ConflictException.class)
-                .isThrownBy(() -> event.update("New", "New", STARTS_AT, STARTS_AT.plusSeconds(1), STARTS_AT))
+                .isThrownBy(() -> event.update("New", "New", STARTS_AT, newEnd, STARTS_AT))
                 .returns(ErrorCode.EVENT_ALREADY_STARTED, ConflictException::getCode);
         assertThat(event.getTitle()).isEqualTo("Concert");
     }

@@ -192,7 +192,7 @@ class ReservationApiTest {
     }
 
     @Test
-    void overdueReservationsReleaseTheirSeats() throws Exception {
+    void overdueReservationsReleaseTheirSeats() {
         UUID overdue = saveReservation(Duration.ofMinutes(16), false);
         UUID recent = saveReservation(Duration.ofMinutes(14), false);
         UUID confirmed = saveReservation(Duration.ofDays(1), true);

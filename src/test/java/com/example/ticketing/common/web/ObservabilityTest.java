@@ -86,8 +86,9 @@ class ObservabilityTest {
         mvc.perform(get("/api/events/public").param("q", "private-term").header(REQUEST_ID, id))
                 .andExpect(header().string(REQUEST_ID, id));
 
-        assertThat(output).containsPattern("\\[" + id + "].*GET /api/events/public -> 200 in \\d+ ms");
-        assertThat(output).doesNotContain("private-term");
+        assertThat(output)
+                .containsPattern("\\[" + id + "].*GET /api/events/public -> 200 in \\d+ ms")
+                .doesNotContain("private-term");
     }
 
     @ParameterizedTest
