@@ -68,8 +68,7 @@ public class Event {
         this.published = true;
     }
 
-    public void update(
-            String newTitle, String newVenue, Instant newStartsAt, Instant newEndsAt, int newCapacity, Instant now) {
+    public void update(String newTitle, String newVenue, Instant newStartsAt, Instant newEndsAt, Instant now) {
         if (hasStarted(now)) {
             throw new ConflictException(ErrorCode.EVENT_ALREADY_STARTED, "An event that has started cannot be changed");
         }
@@ -77,7 +76,6 @@ public class Event {
         this.venue = newVenue;
         this.startsAt = newStartsAt;
         this.endsAt = newEndsAt;
-        this.capacity = newCapacity;
     }
 
     /**
@@ -95,6 +93,33 @@ public class Event {
         if (published) {
             throw new ConflictException(ErrorCode.EVENT_ALREADY_PUBLISHED, "Event is already published");
         }
+    }
+
+    public void requireBookable(Instant now) {
+        if (!published) {
+            throw new ConflictException(ErrorCode.EVENT_NOT_PUBLISHED, "Event is not published yet");
+        }
+        if (hasStarted(now)) {
+            throw new ConflictException(ErrorCode.EVENT_ALREADY_STARTED, "Event has already started");
+        }
+    }
+
+    public void requireFreeSeats(long occupiedSeats, int requestedSeats) {
+        long freeSeats = capacity - occupiedSeats;
+        if (requestedSeats > freeSeats) {
+            throw new ConflictException(
+                    ErrorCode.INSUFFICIENT_SEATS, "Not enough free seats: %d left".formatted(freeSeats));
+        }
+    }
+
+    /** Lowering the capacity below what is already taken would oversell the event just like an extra reservation. */
+    public void changeCapacity(int newCapacity, long occupiedSeats) {
+        if (newCapacity < occupiedSeats) {
+            throw new ConflictException(
+                    ErrorCode.CAPACITY_BELOW_OCCUPIED_SEATS,
+                    "Capacity cannot be lower than the %d occupied seats".formatted(occupiedSeats));
+        }
+        this.capacity = newCapacity;
     }
 
     public boolean hasStarted(Instant now) {

@@ -294,7 +294,8 @@ class EventApiTest {
 
     private static String body(String title, int capacity, Long version) {
         return """
-                {"title": "%s", "venue": "Main Hall", "startsAt": "%s", "endsAt": "%s", "capacity": %d, "version": %d}"""
+                {"title": "%s", "venue": "Main Hall", "startsAt": "%s", "endsAt": "%s",
+                 "capacity": %d, "version": %d}"""
                 .formatted(title, STARTS_AT, STARTS_AT.plus(Duration.ofHours(2)), capacity, version);
     }
 

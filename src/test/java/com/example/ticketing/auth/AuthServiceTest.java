@@ -62,7 +62,13 @@ class AuthServiceTest {
     void setUp() {
         when(passwordEncoder.encode(anyString())).thenReturn(DUMMY_HASH);
         authService = new AuthService(
-                users, refreshTokens, tokenService, passwordEncoder, audit, PROPERTIES, Clock.fixed(NOW, ZoneOffset.UTC));
+                users,
+                refreshTokens,
+                tokenService,
+                passwordEncoder,
+                audit,
+                PROPERTIES,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

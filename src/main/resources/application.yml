@@ -35,6 +35,9 @@ app:
       secret: ${JWT_SECRET:local-development-secret-do-not-use-anywhere-else}
       access-token-ttl: 15m
       refresh-token-ttl: 7d
+  reservation:
+    pending-ttl: 15m
+    expiry-check-interval: 1m
   # Demo accounts for trying out the API locally.
   seed:
     enabled: true

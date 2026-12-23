@@ -11,6 +11,7 @@ import com.example.ticketing.idempotency.IdempotencyKey;
 import com.example.ticketing.idempotency.IdempotencyStatus;
 import com.example.ticketing.reservation.Reservation;
 import com.example.ticketing.reservation.ReservationStatus;
+import com.example.ticketing.support.TestDatabaseInitializer;
 import com.example.ticketing.user.Role;
 import com.example.ticketing.user.User;
 import java.time.Duration;
@@ -24,6 +25,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.ContextConfiguration;
 
 /**
  * Runs the real Flyway migration and lets Hibernate validate the entities against it, then checks that values
@@ -32,6 +34,7 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
+@ContextConfiguration(initializers = TestDatabaseInitializer.class)
 class SchemaMappingTest {
 
     private static final Instant NOW = Instant.parse("2030-01-01T10:15:30.123456Z");

@@ -51,7 +51,7 @@ class EventTest {
     @Test
     void cannotBeChangedFromTheMomentItStarts() {
         assertThatExceptionOfType(ConflictException.class)
-                .isThrownBy(() -> event.update("New", "New", STARTS_AT, STARTS_AT.plusSeconds(1), 1, STARTS_AT))
+                .isThrownBy(() -> event.update("New", "New", STARTS_AT, STARTS_AT.plusSeconds(1), STARTS_AT))
                 .returns(ErrorCode.EVENT_ALREADY_STARTED, ConflictException::getCode);
         assertThat(event.getTitle()).isEqualTo("Concert");
     }
@@ -63,6 +63,47 @@ class EventTest {
         assertThatExceptionOfType(ConflictException.class)
                 .isThrownBy(() -> event.requireVersion(1))
                 .returns(ErrorCode.VERSION_CONFLICT, ConflictException::getCode);
+    }
+
+    @Test
+    void isBookableOnlyBetweenPublicationAndStart() {
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.requireBookable(BEFORE_START))
+                .returns(ErrorCode.EVENT_NOT_PUBLISHED, ConflictException::getCode);
+
+        event.publish(BEFORE_START);
+
+        event.requireBookable(BEFORE_START);
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.requireBookable(STARTS_AT))
+                .returns(ErrorCode.EVENT_ALREADY_STARTED, ConflictException::getCode);
+    }
+
+    @Test
+    void sellsExactlyItsCapacity() {
+        event.requireFreeSeats(98, 2);
+
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.requireFreeSeats(98, 3))
+                .returns(ErrorCode.INSUFFICIENT_SEATS, ConflictException::getCode)
+                .withMessageContaining("2 left");
+    }
+
+    @Test
+    void requestsForHugeNumbersOfSeatsDoNotOverflow() {
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.requireFreeSeats(100, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void capacityCanShrinkToTheOccupiedSeatsButNotBelow() {
+        event.changeCapacity(40, 40);
+        assertThat(event.getCapacity()).isEqualTo(40);
+
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.changeCapacity(39, 40))
+                .returns(ErrorCode.CAPACITY_BELOW_OCCUPIED_SEATS, ConflictException::getCode);
+        assertThat(event.getCapacity()).isEqualTo(40);
     }
 
     @Test

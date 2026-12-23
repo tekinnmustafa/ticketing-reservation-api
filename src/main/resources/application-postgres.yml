@@ -1,0 +1,16 @@
+# Activate with SPRING_PROFILES_ACTIVE=postgres. Nothing here has a fallback: a missing variable stops the start.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      # PostgreSQL waits for locks forever by default; the H2 URL sets the same limit with LOCK_TIMEOUT.
+      connection-init-sql: set lock_timeout = '10s'
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+  seed:
+    enabled: ${SEED_DEMO_USERS:false}

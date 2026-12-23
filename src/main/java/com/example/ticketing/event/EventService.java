@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -25,11 +26,13 @@ public class EventService {
     private static final Sort BY_START = Sort.by("startsAt", "id");
 
     private final EventRepository events;
+    private final SeatOccupancy seatOccupancy;
     private final AuditService audit;
     private final Clock clock;
 
-    public EventService(EventRepository events, AuditService audit, Clock clock) {
+    public EventService(EventRepository events, SeatOccupancy seatOccupancy, AuditService audit, Clock clock) {
         this.events = events;
+        this.seatOccupancy = seatOccupancy;
         this.audit = audit;
         this.clock = clock;
     }
@@ -47,17 +50,13 @@ public class EventService {
         return EventResponse.from(event);
     }
 
-    @Transactional
+    /** Needs READ_COMMITTED for the same reason as a reservation: it counts occupied seats after waiting for a lock. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EventResponse update(UUID eventId, UpdateEventRequest request, CurrentUser user) {
         Event event = lockManageableEvent(eventId, user);
         event.requireVersion(request.version());
-        event.update(
-                request.title(),
-                request.venue(),
-                request.startsAt(),
-                request.endsAt(),
-                request.capacity(),
-                clock.instant());
+        event.update(request.title(), request.venue(), request.startsAt(), request.endsAt(), clock.instant());
+        event.changeCapacity(request.capacity(), seatOccupancy.occupiedSeats(eventId));
         recordAction(user, AuditAction.EVENT_UPDATED, event);
         return flushAndMap(event);
     }

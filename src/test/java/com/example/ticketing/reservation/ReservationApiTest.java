@@ -1,0 +1,264 @@
+package com.example.ticketing.reservation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.example.ticketing.audit.AuditAction;
+import com.example.ticketing.audit.AuditLog;
+import com.example.ticketing.audit.AuditLogRepository;
+import com.example.ticketing.event.Event;
+import com.example.ticketing.support.IntegrationTest;
+import com.example.ticketing.support.TestEvents;
+import com.example.ticketing.support.TestUsers;
+import com.example.ticketing.support.TestUsers.TestUser;
+import com.example.ticketing.user.Role;
+import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+@IntegrationTest
+class ReservationApiTest {
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestEvents testEvents;
+
+    @Autowired
+    private ReservationRepository reservations;
+
+    @Autowired
+    private ReservationExpiryJob expiryJob;
+
+    @Autowired
+    private AuditLogRepository auditLogs;
+
+    private TestUser organizer;
+    private TestUser customer;
+    private Event event;
+
+    @BeforeEach
+    void createEvent() {
+        organizer = testUsers.create(Role.ORGANIZER);
+        customer = testUsers.create(Role.CUSTOMER);
+        event = testEvents.published(organizer, 10);
+    }
+
+    @Test
+    void createsAPendingReservation() throws Exception {
+        ResultActions response = reserve(event, 3, customer);
+
+        response.andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.seats").value(3))
+                .andExpect(jsonPath("$.eventId").value(event.getId().toString()))
+                .andExpect(jsonPath("$.userId").value(customer.id().toString()));
+        assertThat(auditActionsOf(idOf(response))).containsExactly(AuditAction.RESERVATION_CREATED);
+    }
+
+    @Test
+    void pendingReservationsAlreadyOccupyTheirSeats() throws Exception {
+        reserve(event, 8, customer).andExpect(status().isCreated());
+
+        reserve(event, 3, customer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INSUFFICIENT_SEATS"));
+        reserve(event, 2, customer).andExpect(status().isCreated());
+    }
+
+    @Test
+    void cancelledSeatsCanBeReservedAgain() throws Exception {
+        UUID id = idOf(reserve(event, 10, customer));
+        change(id, "cancel", customer).andExpect(status().isOk());
+
+        reserve(event, 10, customer).andExpect(status().isCreated());
+    }
+
+    @Test
+    void confirmingAndCancellingCanBeRepeatedSafely() throws Exception {
+        UUID id = idOf(reserve(event, 1, customer));
+
+        for (int i = 0; i < 2; i++) {
+            change(id, "confirm", customer)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("CONFIRMED"));
+        }
+        for (int i = 0; i < 2; i++) {
+            change(id, "cancel", customer)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("CANCELLED"));
+        }
+        change(id, "confirm", customer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_RESERVATION_STATE"));
+
+        // Repetitions change nothing, so they are not audited
+        assertThat(auditActionsOf(id))
+                .containsExactlyInAnyOrder(
+                        AuditAction.RESERVATION_CREATED,
+                        AuditAction.RESERVATION_CONFIRMED,
+                        AuditAction.RESERVATION_CANCELLED);
+    }
+
+    @Test
+    void onlyPublishedFutureEventsCanBeReserved() throws Exception {
+        reserve(testEvents.draft(organizer, 10), 1, customer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVENT_NOT_PUBLISHED"));
+        reserve(testEvents.alreadyStarted(organizer, 10), 1, customer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVENT_ALREADY_STARTED"));
+        change("/api/events/" + UUID.randomUUID() + "/reservations", customer, "{\"seats\": 1}")
+                .andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"seats\": 0}", "{\"seats\": -5}", "{}"})
+    void rejectsInvalidSeatNumbers(String json) throws Exception {
+        change("/api/events/" + event.getId() + "/reservations", customer, json)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("seats"));
+    }
+
+    @Test
+    void customersCannotTouchReservationsOfOthers() throws Exception {
+        UUID id = idOf(reserve(event, 1, customer));
+        TestUser stranger = testUsers.create(Role.CUSTOMER);
+
+        change(id, "confirm", stranger).andExpect(status().isForbidden());
+        change(id, "cancel", stranger).andExpect(status().isForbidden());
+
+        assertThat(statusOf(id)).isEqualTo(ReservationStatus.PENDING);
+    }
+
+    @Test
+    void adminsCanManageEveryReservation() throws Exception {
+        UUID id = idOf(reserve(event, 1, customer));
+        TestUser admin = testUsers.create(Role.ADMIN);
+
+        change(id, "confirm", admin).andExpect(status().isOk());
+        reserve(event, 1, admin).andExpect(status().isCreated());
+    }
+
+    @Test
+    void organizersCannotUseReservations() throws Exception {
+        UUID id = idOf(reserve(event, 1, customer));
+
+        reserve(event, 1, organizer).andExpect(status().isForbidden());
+        change(id, "confirm", organizer).andExpect(status().isForbidden());
+        change(id, "cancel", organizer).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void reservationsRequireAToken() throws Exception {
+        mvc.perform(post("/api/events/" + event.getId() + "/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"seats\": 1}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void capacityCannotDropBelowTheOccupiedSeats() throws Exception {
+        reserve(event, 6, customer).andExpect(status().isCreated());
+
+        updateCapacity(5)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAPACITY_BELOW_OCCUPIED_SEATS"));
+        updateCapacity(6).andExpect(status().isOk());
+        reserve(event, 1, customer).andExpect(status().isConflict());
+    }
+
+    @Test
+    void overdueReservationsReleaseTheirSeats() throws Exception {
+        UUID overdue = saveReservation(Duration.ofMinutes(16), false);
+        UUID recent = saveReservation(Duration.ofMinutes(14), false);
+        UUID confirmed = saveReservation(Duration.ofDays(1), true);
+
+        expiryJob.expireOverdueReservations();
+
+        assertThat(statusOf(overdue)).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(statusOf(recent)).isEqualTo(ReservationStatus.PENDING);
+        assertThat(statusOf(confirmed)).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(reservations.occupiedSeats(event.getId())).isEqualTo(2);
+        assertThat(auditActionsOf(overdue)).containsExactly(AuditAction.RESERVATION_EXPIRED);
+    }
+
+    @Test
+    void expiresMoreReservationsThanFitIntoOneBatch() {
+        for (int i = 0; i < 101; i++) {
+            saveReservation(Duration.ofHours(1), false);
+        }
+
+        expiryJob.expireOverdueReservations();
+
+        assertThat(reservations.occupiedSeats(event.getId())).isZero();
+    }
+
+    private ResultActions reserve(Event target, int seats, TestUser user) throws Exception {
+        return change("/api/events/" + target.getId() + "/reservations", user, "{\"seats\": %d}".formatted(seats));
+    }
+
+    private ResultActions change(UUID reservationId, String action, TestUser user) throws Exception {
+        return change("/api/reservations/" + reservationId + "/" + action, user, "");
+    }
+
+    private ResultActions change(String path, TestUser user, String json) throws Exception {
+        return mvc.perform(post(path)
+                .header(AUTHORIZATION, user.bearerToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    private ResultActions updateCapacity(int capacity) throws Exception {
+        return mvc.perform(put("/api/events/" + event.getId())
+                .header(AUTHORIZATION, organizer.bearerToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title": "Concert", "venue": "Hall", "startsAt": "%s", "endsAt": "%s",
+                         "capacity": %d, "version": %d}"""
+                        .formatted(event.getStartsAt(), event.getEndsAt(), capacity, event.getVersion())));
+    }
+
+    private UUID saveReservation(Duration age, boolean confirmed) {
+        Reservation reservation =
+                new Reservation(event.getId(), customer.id(), 1, Instant.now().minus(age));
+        if (confirmed) {
+            reservation.confirm();
+        }
+        return reservations.save(reservation).getId();
+    }
+
+    private static UUID idOf(ResultActions response) throws Exception {
+        String json = response.andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(json, "$.id"));
+    }
+
+    private ReservationStatus statusOf(UUID id) {
+        return reservations.findById(id).orElseThrow().getStatus();
+    }
+
+    private List<AuditAction> auditActionsOf(UUID id) {
+        return auditLogs.findAll().stream()
+                .filter(entry -> id.equals(entry.getResourceId()))
+                .map(AuditLog::getAction)
+                .toList();
+    }
+}

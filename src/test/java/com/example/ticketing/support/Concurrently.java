@@ -1,6 +1,7 @@
 package com.example.ticketing.support;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -10,7 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/** Runs the same action on many threads that all start at the same moment. */
+/** Runs actions on separate threads that all start at the same moment. */
 public final class Concurrently {
 
     private static final int TIMEOUT_SECONDS = 30;
@@ -26,11 +27,16 @@ public final class Concurrently {
     }
 
     public static <T> List<Outcome<T>> run(int threads, Callable<T> action) throws InterruptedException {
-        CountDownLatch ready = new CountDownLatch(threads);
+        return run(Collections.nCopies(threads, action));
+    }
+
+    /** Runs each action on its own thread and returns the outcomes in the same order. */
+    public static <T> List<Outcome<T>> run(List<Callable<T>> actions) throws InterruptedException {
+        CountDownLatch ready = new CountDownLatch(actions.size());
         CountDownLatch start = new CountDownLatch(1);
         List<Future<T>> futures = new ArrayList<>();
-        try (ExecutorService executor = Executors.newFixedThreadPool(threads)) {
-            for (int i = 0; i < threads; i++) {
+        try (ExecutorService executor = Executors.newFixedThreadPool(actions.size())) {
+            for (Callable<T> action : actions) {
                 futures.add(executor.submit(() -> {
                     ready.countDown();
                     start.await();

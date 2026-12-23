@@ -3,6 +3,7 @@ package com.example.ticketing.common.error;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -48,6 +49,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleAccessDeniedException(AccessDeniedException exception) {
         return ApiProblem.of(
                 HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "You are not allowed to perform this action");
+    }
+
+    /**
+     * The database gave up waiting for a lock or broke a deadlock. The transaction was rolled back, so nothing was
+     * saved and the client can simply try again.
+     */
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> handleConcurrencyFailure(ConcurrencyFailureException exception) {
+        LOG.warn("Request gave up because of concurrent changes: {}", exception.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(ApiProblem.of(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        ErrorCode.TEMPORARILY_UNAVAILABLE,
+                        "Too many simultaneous changes; please try again"));
     }
 
     /** Logs the cause but never exposes it: internal messages can leak SQL, class names or data. */

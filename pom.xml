@@ -19,6 +19,7 @@
 
     <properties>
         <java.version>21</java.version>
+        <embedded-postgres.version>2.2.3</embedded-postgres.version>
     </properties>
 
     <dependencies>
@@ -83,6 +84,19 @@
             <artifactId>spring-boot-starter-flyway-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Only the launcher. The PostgreSQL binaries are large and come with the profile "postgres-tests". -->
+        <dependency>
+            <groupId>io.zonky.test</groupId>
+            <artifactId>embedded-postgres</artifactId>
+            <version>${embedded-postgres.version}</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.zonky.test.postgres</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
     </dependencies>
 
     <build>
@@ -121,4 +135,29 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- mvnw test -Dtest.database=postgres [-Dpostgres.platform=linux-amd64 | darwin-amd64 | windows-amd64] -->
+        <profile>
+            <id>postgres-tests</id>
+            <activation>
+                <property>
+                    <name>test.database</name>
+                    <value>postgres</value>
+                </property>
+            </activation>
+            <properties>
+                <postgres.platform>darwin-arm64v8</postgres.platform>
+                <postgres.version>18.7.0</postgres.version>
+            </properties>
+            <dependencies>
+                <dependency>
+                    <groupId>io.zonky.test.postgres</groupId>
+                    <artifactId>embedded-postgres-binaries-${postgres.platform}</artifactId>
+                    <version>${postgres.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
 </project>
