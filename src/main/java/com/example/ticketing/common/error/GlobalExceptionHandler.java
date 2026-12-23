@@ -3,6 +3,7 @@ package com.example.ticketing.common.error;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.MethodParameter;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -34,6 +36,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     case ConflictException ignored -> HttpStatus.CONFLICT;
                     case UnauthorizedException ignored -> HttpStatus.UNAUTHORIZED;
                     case ForbiddenException ignored -> HttpStatus.FORBIDDEN;
+                    case UnprocessableException ignored -> HttpStatus.UNPROCESSABLE_CONTENT;
                 };
         return ApiProblem.of(status, exception.getCode(), exception.getMessage());
     }
@@ -99,7 +102,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         .map(error -> new FieldViolation(
                                 error instanceof FieldError fieldError
                                         ? fieldError.getField()
-                                        : result.getMethodParameter().getParameterName(),
+                                        : nameOf(result.getMethodParameter()),
                                 error.getDefaultMessage())))
                 .toList();
         return handleExceptionInternal(exception, validationProblem(status, violations), headers, status, request);
@@ -114,6 +117,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             problem.setProperty(ApiProblem.CODE, defaultCodeFor(status));
         }
         return super.createResponseEntity(body, headers, status, request);
+    }
+
+    /** Clients know a header by its own name, not by the name of the Java parameter. */
+    private static String nameOf(MethodParameter parameter) {
+        RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+        return header == null || header.name().isEmpty() ? parameter.getParameterName() : header.name();
     }
 
     private static FieldViolation toViolation(ObjectError error) {

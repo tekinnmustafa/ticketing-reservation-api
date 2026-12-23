@@ -126,14 +126,13 @@ class ReservationApiTest {
         reserve(testEvents.alreadyStarted(organizer, 10), 1, customer)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("EVENT_ALREADY_STARTED"));
-        change("/api/events/" + UUID.randomUUID() + "/reservations", customer, "{\"seats\": 1}")
-                .andExpect(status().isNotFound());
+        reserve(UUID.randomUUID(), "{\"seats\": 1}", customer).andExpect(status().isNotFound());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"{\"seats\": 0}", "{\"seats\": -5}", "{}"})
     void rejectsInvalidSeatNumbers(String json) throws Exception {
-        change("/api/events/" + event.getId() + "/reservations", customer, json)
+        reserve(event.getId(), json, customer)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("seats"));
     }
@@ -213,18 +212,20 @@ class ReservationApiTest {
     }
 
     private ResultActions reserve(Event target, int seats, TestUser user) throws Exception {
-        return change("/api/events/" + target.getId() + "/reservations", user, "{\"seats\": %d}".formatted(seats));
+        return reserve(target.getId(), "{\"seats\": %d}".formatted(seats), user);
+    }
+
+    private ResultActions reserve(UUID eventId, String json, TestUser user) throws Exception {
+        return mvc.perform(post("/api/events/" + eventId + "/reservations")
+                .header(AUTHORIZATION, user.bearerToken())
+                .header("Idempotency-Key", UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
     }
 
     private ResultActions change(UUID reservationId, String action, TestUser user) throws Exception {
-        return change("/api/reservations/" + reservationId + "/" + action, user, "");
-    }
-
-    private ResultActions change(String path, TestUser user, String json) throws Exception {
-        return mvc.perform(post(path)
-                .header(AUTHORIZATION, user.bearerToken())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json));
+        return mvc.perform(post("/api/reservations/" + reservationId + "/" + action)
+                .header(AUTHORIZATION, user.bearerToken()));
     }
 
     private ResultActions updateCapacity(int capacity) throws Exception {

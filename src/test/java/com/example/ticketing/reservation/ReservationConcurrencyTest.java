@@ -1,6 +1,7 @@
 package com.example.ticketing.reservation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 
 import com.example.ticketing.common.error.ConflictException;
@@ -26,7 +27,12 @@ import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Each test checks a rule that must hold no matter in which order the threads run. A race does not go wrong every time,
@@ -47,6 +53,9 @@ class ReservationConcurrencyTest {
 
     @Autowired
     private EventRepository events;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private TestUsers testUsers;
@@ -127,6 +136,18 @@ class ReservationConcurrencyTest {
         assertThat(statusOf(id))
                 .isEqualTo(outcomes.get(0).succeeded() ? ReservationStatus.CONFIRMED : ReservationStatus.CANCELLED);
         assertAllFailuresAre(ErrorCode.INVALID_RESERVATION_STATE, outcomes);
+    }
+
+    /** With REPEATABLE_READ the seats would be counted as they were before the lock was granted. */
+    @Test
+    void refusesToRunInATransactionWithAnUnsafeIsolationLevel() {
+        Event event = testEvents.published(organizer, 10);
+        TransactionTemplate repeatableRead = new TransactionTemplate(transactionManager);
+        repeatableRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+
+        assertThatExceptionOfType(IllegalTransactionStateException.class)
+                .isThrownBy(() -> repeatableRead.execute(status -> reserve(event, 1)));
+        assertThat(reservations.occupiedSeats(event.getId())).isZero();
     }
 
     private ReservationResponse reserve(Event event, int seats) {

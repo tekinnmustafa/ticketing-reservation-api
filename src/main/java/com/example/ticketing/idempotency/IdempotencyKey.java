@@ -77,10 +77,6 @@ public class IdempotencyKey {
         return requestHash.equals(otherRequestHash);
     }
 
-    public boolean isExpired(Instant now) {
-        return !expiresAt.isAfter(now);
-    }
-
     public UUID getId() {
         return id;
     }

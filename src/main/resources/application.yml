@@ -31,13 +31,18 @@ app:
   security:
     jwt:
       issuer: ticketing-reservation-api
-      # The fallback only exists so that the project runs without any setup. Always set JWT_SECRET elsewhere.
-      secret: ${JWT_SECRET:local-development-secret-do-not-use-anywhere-else}
+      # Without JWT_SECRET every start uses a new random secret. That suits the in-memory database: a restart deletes
+      # all users, and their tokens become invalid with them.
+      secret: ${JWT_SECRET:${random.uuid}${random.uuid}}
       access-token-ttl: 15m
       refresh-token-ttl: 7d
   reservation:
     pending-ttl: 15m
     expiry-check-interval: 1m
+  idempotency:
+    ttl: 24h
+  # How often expired idempotency keys and refresh tokens are deleted.
+  cleanup-interval: 1h
   # Demo accounts for trying out the API locally.
   seed:
     enabled: true
