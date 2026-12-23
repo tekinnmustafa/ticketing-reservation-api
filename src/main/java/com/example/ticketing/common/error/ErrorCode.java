@@ -17,6 +17,7 @@ public enum ErrorCode {
     EMAIL_ALREADY_REGISTERED,
     EVENT_ALREADY_PUBLISHED,
     EVENT_ALREADY_STARTED,
+    VERSION_CONFLICT,
     INVALID_RESERVATION_STATE,
 
     // Everything unexpected

@@ -49,6 +49,23 @@ class EventTest {
     }
 
     @Test
+    void cannotBeChangedFromTheMomentItStarts() {
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.update("New", "New", STARTS_AT, STARTS_AT.plusSeconds(1), 1, STARTS_AT))
+                .returns(ErrorCode.EVENT_ALREADY_STARTED, ConflictException::getCode);
+        assertThat(event.getTitle()).isEqualTo("Concert");
+    }
+
+    @Test
+    void rejectsAnOutdatedVersion() {
+        event.requireVersion(0);
+
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.requireVersion(1))
+                .returns(ErrorCode.VERSION_CONFLICT, ConflictException::getCode);
+    }
+
+    @Test
     void knowsItsOwner() {
         assertThat(event.isOwnedBy(OWNER)).isTrue();
         assertThat(event.isOwnedBy(UUID.randomUUID())).isFalse();

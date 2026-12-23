@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -31,6 +32,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     case NotFoundException ignored -> HttpStatus.NOT_FOUND;
                     case ConflictException ignored -> HttpStatus.CONFLICT;
                     case UnauthorizedException ignored -> HttpStatus.UNAUTHORIZED;
+                    case ForbiddenException ignored -> HttpStatus.FORBIDDEN;
                 };
         return ApiProblem.of(status, exception.getCode(), exception.getMessage());
     }
@@ -64,9 +66,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpStatusCode status,
             WebRequest request) {
         List<FieldViolation> violations = exception.getBindingResult().getAllErrors().stream()
-                .map(error -> new FieldViolation(
-                        error instanceof FieldError fieldError ? fieldError.getField() : error.getObjectName(),
-                        error.getDefaultMessage()))
+                .map(GlobalExceptionHandler::toViolation)
                 .toList();
         return handleExceptionInternal(exception, validationProblem(status, violations), headers, status, request);
     }
@@ -98,6 +98,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             problem.setProperty(ApiProblem.CODE, defaultCodeFor(status));
         }
         return super.createResponseEntity(body, headers, status, request);
+    }
+
+    private static FieldViolation toViolation(ObjectError error) {
+        if (error instanceof FieldError fieldError) {
+            // For text that is not a number, for example, Spring's message would expose Java class names.
+            String message = fieldError.isBindingFailure() ? "has an invalid format" : fieldError.getDefaultMessage();
+            return new FieldViolation(fieldError.getField(), message);
+        }
+        return new FieldViolation(error.getObjectName(), error.getDefaultMessage());
     }
 
     private static ProblemDetail validationProblem(HttpStatusCode status, List<FieldViolation> violations) {

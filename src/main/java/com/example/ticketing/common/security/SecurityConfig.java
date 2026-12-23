@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenResolv
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
@@ -28,7 +29,11 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    private static final String AUTH_ENDPOINTS = "/api/auth/**";
+    private static final RequestMatcher PUBLIC_ENDPOINTS = new OrRequestMatcher(
+            PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/auth/**"),
+            PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/api/events/public"),
+            PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/actuator/health/**"),
+            PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/actuator/info"));
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -44,9 +49,7 @@ public class SecurityConfig {
                         // The original request was already authorized; blocking its error page would hide the error.
                         .dispatcherTypeMatchers(DispatcherType.ERROR)
                         .permitAll()
-                        .requestMatchers(HttpMethod.POST, AUTH_ENDPOINTS)
-                        .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/actuator/health/**", "/actuator/info")
+                        .requestMatchers(PUBLIC_ENDPOINTS)
                         .permitAll()
                         .anyRequest()
                         .authenticated())
@@ -66,13 +69,12 @@ public class SecurityConfig {
     }
 
     /**
-     * Ignores access tokens on the auth endpoints. Clients often attach their token to every request, and an expired
-     * one would otherwise be rejected on {@code /refresh}, exactly when it is needed.
+     * Ignores access tokens on public endpoints. Clients often attach their token to every request, and an expired one
+     * would otherwise be rejected even on {@code /api/auth/refresh}, exactly when it has to be renewed.
      */
     private static BearerTokenResolver bearerTokenResolver() {
-        RequestMatcher authEndpoints = PathPatternRequestMatcher.pathPattern(AUTH_ENDPOINTS);
         BearerTokenResolver defaultResolver = new DefaultBearerTokenResolver();
-        return request -> authEndpoints.matches(request) ? null : defaultResolver.resolve(request);
+        return request -> PUBLIC_ENDPOINTS.matches(request) ? null : defaultResolver.resolve(request);
     }
 
     /** Maps the {@code roles} claim to {@code ROLE_...} authorities, which is what {@code hasRole} looks for. */

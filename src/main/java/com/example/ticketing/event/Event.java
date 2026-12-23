@@ -60,13 +60,41 @@ public class Event {
     }
 
     public void publish(Instant now) {
+        requireDraft();
+        if (hasStarted(now)) {
+            throw new ConflictException(
+                    ErrorCode.EVENT_ALREADY_STARTED, "An event that has started cannot be published");
+        }
+        this.published = true;
+    }
+
+    public void update(
+            String newTitle, String newVenue, Instant newStartsAt, Instant newEndsAt, int newCapacity, Instant now) {
+        if (hasStarted(now)) {
+            throw new ConflictException(ErrorCode.EVENT_ALREADY_STARTED, "An event that has started cannot be changed");
+        }
+        this.title = newTitle;
+        this.venue = newVenue;
+        this.startsAt = newStartsAt;
+        this.endsAt = newEndsAt;
+        this.capacity = newCapacity;
+    }
+
+    /**
+     * Prevents lost updates: whoever edits an outdated copy has to reload it first. The comparison is explicit because
+     * {@code @Version} alone only detects changes since this transaction loaded the event, not since the client did.
+     */
+    public void requireVersion(long expectedVersion) {
+        if (version != expectedVersion) {
+            throw new ConflictException(
+                    ErrorCode.VERSION_CONFLICT, "The event was changed in the meantime; reload it and try again");
+        }
+    }
+
+    public void requireDraft() {
         if (published) {
             throw new ConflictException(ErrorCode.EVENT_ALREADY_PUBLISHED, "Event is already published");
         }
-        if (hasStarted(now)) {
-            throw new ConflictException(ErrorCode.EVENT_ALREADY_STARTED, "An event that has started cannot be published");
-        }
-        this.published = true;
     }
 
     public boolean hasStarted(Instant now) {

@@ -5,7 +5,7 @@ package com.example.ticketing.common.error;
  * status from the subtype. Being sealed, a new subtype does not compile until the handler covers it.
  */
 public abstract sealed class DomainException extends RuntimeException
-        permits ConflictException, NotFoundException, UnauthorizedException {
+        permits ConflictException, ForbiddenException, NotFoundException, UnauthorizedException {
 
     private final ErrorCode code;
 
