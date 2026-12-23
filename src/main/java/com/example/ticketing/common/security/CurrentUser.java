@@ -14,4 +14,9 @@ public record CurrentUser(UUID id, Set<Role> roles) {
     public boolean isAdmin() {
         return roles.contains(Role.ADMIN);
     }
+
+    /** Admins manage everything, everybody else only what belongs to them. */
+    public boolean canManageResourceOf(UUID ownerId) {
+        return isAdmin() || id.equals(ownerId);
+    }
 }

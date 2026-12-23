@@ -123,7 +123,7 @@ class ObservabilityTest {
 
     @Test
     void countsReservationsAndReasonsOfFailure() throws Exception {
-        double created = count("ticketing.reservations", "action", "RESERVATION_CREATED");
+        double created = count("ticketing.reservations", "action", "CREATED");
         double soldOut = count("ticketing.errors", "code", "INSUFFICIENT_SEATS");
         String key = UUID.randomUUID().toString();
 
@@ -132,13 +132,13 @@ class ObservabilityTest {
         reserve(UUID.randomUUID().toString()).andExpect(status().isCreated());
         reserve(UUID.randomUUID().toString()).andExpect(status().isConflict());
 
-        assertThat(count("ticketing.reservations", "action", "RESERVATION_CREATED")).isEqualTo(created + 2);
+        assertThat(count("ticketing.reservations", "action", "CREATED")).isEqualTo(created + 2);
         assertThat(count("ticketing.errors", "code", "INSUFFICIENT_SEATS")).isEqualTo(soldOut + 1);
     }
 
     @Test
     void doesNotCountReservationsThatWereRolledBack() {
-        double before = count("ticketing.reservations", "action", "RESERVATION_CREATED");
+        double before = count("ticketing.reservations", "action", "CREATED");
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
 
@@ -147,7 +147,7 @@ class ObservabilityTest {
             status.setRollbackOnly();
         });
 
-        assertThat(count("ticketing.reservations", "action", "RESERVATION_CREATED")).isEqualTo(before);
+        assertThat(count("ticketing.reservations", "action", "CREATED")).isEqualTo(before);
     }
 
     private double count(String metric, String tag, String value) {

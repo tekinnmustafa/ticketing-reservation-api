@@ -41,7 +41,7 @@ springdoc:
 
 logging:
   pattern:
-    # Set by RequestIdFilter; empty in log lines that do not belong to a request.
+    # Set by RequestLoggingFilter; empty in log lines that do not belong to a request.
     correlation: "[%X{requestId:-}] "
 
 app:

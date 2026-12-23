@@ -106,15 +106,26 @@ class AuthFlowTest {
                         .content("{\"email\": \"%s\", \"password\": \" \"}".formatted(email)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[?(@.message == 'must not be blank')]").exists())
-                .andExpect(jsonPath("$.errors[?(@.message == 'must be 8 to 72 characters long')]").exists());
+                .andExpect(jsonPath("$.errors[?(@.message =~ /must have at least 8 characters.*/)]")
+                        .exists());
     }
 
     @Test
-    void rejectsPasswordsThatExceedTheBcryptLimitInBytes() throws Exception {
-        // 40 characters, but 80 bytes
-        register(email, "ş".repeat(40))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("password"));
+    void reportsAPasswordOfTheWrongLengthOnce() throws Exception {
+        String tooManyBytes = "ş".repeat(40); // 40 characters, but 80 bytes
+
+        for (String password : List.of("a".repeat(7), "a".repeat(73), tooManyBytes)) {
+            register(email, password)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors.length()").value(1))
+                    .andExpect(jsonPath("$.errors[0].field").value("password"));
+        }
+    }
+
+    @Test
+    void acceptsTheShortestAndTheLongestPassword() throws Exception {
+        register("short-" + email, "a".repeat(8)).andExpect(status().isCreated());
+        register("long-" + email, "a".repeat(72)).andExpect(status().isCreated());
     }
 
     @Test

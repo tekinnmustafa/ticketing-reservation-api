@@ -1,6 +1,5 @@
 package com.example.ticketing.reservation;
 
-import com.example.ticketing.audit.AuditAction;
 import com.example.ticketing.audit.AuditResourceType;
 import com.example.ticketing.audit.AuditService;
 import com.example.ticketing.common.error.ForbiddenException;
@@ -63,7 +62,7 @@ public class ReservationService {
         event.requireFreeSeats(reservations.occupiedSeats(eventId), request.seats());
 
         Reservation reservation = reservations.save(new Reservation(eventId, user.id(), request.seats(), now));
-        recordAction(user.id(), AuditAction.RESERVATION_CREATED, reservation);
+        recordAction(user.id(), ReservationAction.CREATED, reservation);
         return ReservationResponse.from(reservation);
     }
 
@@ -71,7 +70,7 @@ public class ReservationService {
     public ReservationResponse confirm(UUID reservationId, CurrentUser user) {
         Reservation reservation = lockAccessibleReservation(reservationId, user);
         if (reservation.confirm()) {
-            recordAction(user.id(), AuditAction.RESERVATION_CONFIRMED, reservation);
+            recordAction(user.id(), ReservationAction.CONFIRMED, reservation);
         }
         return ReservationResponse.from(reservation);
     }
@@ -80,7 +79,7 @@ public class ReservationService {
     public ReservationResponse cancel(UUID reservationId, CurrentUser user) {
         Reservation reservation = lockAccessibleReservation(reservationId, user);
         if (reservation.cancel()) {
-            recordAction(user.id(), AuditAction.RESERVATION_CANCELLED, reservation);
+            recordAction(user.id(), ReservationAction.CANCELLED, reservation);
         }
         return ReservationResponse.from(reservation);
     }
@@ -98,7 +97,7 @@ public class ReservationService {
         List<Reservation> overdue = reservations.findOverdueForUpdate(cutoff, Limit.of(EXPIRY_BATCH_SIZE));
         for (Reservation reservation : overdue) {
             reservation.cancel();
-            recordAction(null, AuditAction.RESERVATION_EXPIRED, reservation);
+            recordAction(null, ReservationAction.EXPIRED, reservation);
         }
         return overdue.size() == EXPIRY_BATCH_SIZE;
     }
@@ -107,14 +106,14 @@ public class ReservationService {
         Reservation reservation = reservations
                 .findByIdForUpdate(reservationId)
                 .orElseThrow(() -> new NotFoundException("Reservation not found"));
-        if (!user.isAdmin() && !reservation.isOwnedBy(user.id())) {
+        if (!user.canManageResourceOf(reservation.getUserId())) {
             throw new ForbiddenException("Only the owner or an admin can access this reservation");
         }
         return reservation;
     }
 
-    private void recordAction(UUID actorId, AuditAction action, Reservation reservation) {
-        audit.record(actorId, action, AuditResourceType.RESERVATION, reservation.getId());
+    private void recordAction(UUID actorId, ReservationAction action, Reservation reservation) {
+        audit.record(actorId, action.auditAction(), AuditResourceType.RESERVATION, reservation.getId());
         publisher.publishEvent(new ReservationChanged(action));
     }
 }

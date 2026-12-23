@@ -1,5 +1,7 @@
 package com.example.ticketing.common.error;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -8,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -24,8 +28,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 class GlobalExceptionHandlerTest {
 
+    private final MeterRegistry meters = new SimpleMeterRegistry();
+
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new FailingController())
-            .setControllerAdvice(new GlobalExceptionHandler(new SimpleMeterRegistry()))
+            .setControllerAdvice(new GlobalExceptionHandler(meters))
             .build();
 
     @Test
@@ -78,6 +84,23 @@ class GlobalExceptionHandlerTest {
         mvc.perform(get("/body"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void countsEveryErrorOnceByItsCode() throws Exception {
+        mvc.perform(get("/not-found"));
+        mvc.perform(get("/unexpected"));
+        mvc.perform(post("/body").contentType(MediaType.APPLICATION_JSON).content("{\"title\": \" \"}"));
+        mvc.perform(get("/param").param("size", "101"));
+        mvc.perform(post("/body").contentType(MediaType.APPLICATION_JSON).content("{not json"));
+
+        assertThat(meters.find("ticketing.errors").counters())
+                .extracting(counter -> counter.getId().getTag("code"), Counter::count)
+                .containsExactlyInAnyOrder(
+                        tuple("RESOURCE_NOT_FOUND", 1.0),
+                        tuple("INTERNAL_ERROR", 1.0),
+                        tuple("VALIDATION_FAILED", 2.0),
+                        tuple("INVALID_REQUEST", 1.0));
     }
 
     record Body(@NotBlank String title) {}

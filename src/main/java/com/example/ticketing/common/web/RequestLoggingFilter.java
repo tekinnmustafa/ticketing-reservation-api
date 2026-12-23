@@ -17,19 +17,19 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Gives every request an id that appears in all of its log lines and in the response, so that a problem reported by a
- * client can be found in the logs. Runs before Spring Security, because rejected requests need an id as well.
+ * Logs every API request and gives it an id that appears in all of its log lines and in the response, so that a problem
+ * reported by a client can be found in the logs. Runs before Spring Security, because rejected requests count as well.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-public class RequestIdFilter extends OncePerRequestFilter {
+public class RequestLoggingFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Request-Id";
 
     /** Also used in {@code logging.pattern.correlation}. */
     private static final String MDC_KEY = "requestId";
 
-    private static final Logger LOG = LoggerFactory.getLogger(RequestIdFilter.class);
+    private static final Logger LOG = LoggerFactory.getLogger(RequestLoggingFilter.class);
 
     /** Ids from outside end up in the logs, so they must not be able to forge log lines or flood them. */
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");

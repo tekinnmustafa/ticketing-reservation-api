@@ -93,16 +93,8 @@ public class EventService {
      * @param ownerId optional; admins may pass any owner, organizers only themselves
      */
     public PageResponse<EventResponse> list(UUID ownerId, PageQuery page, CurrentUser user) {
-        UUID effectiveOwnerId = ownerId;
-        if (!user.isAdmin()) {
-            if (ownerId != null && !ownerId.equals(user.id())) {
-                throw new ForbiddenException("Organizers can only list their own events");
-            }
-            effectiveOwnerId = user.id();
-        }
-        return PageResponse.of(
-                events.findAll(EventSpecifications.ownedBy(effectiveOwnerId), page.toPageable(BY_START)),
-                EventResponse::from);
+        Specification<Event> filter = EventSpecifications.ownedBy(ownerToList(ownerId, user));
+        return PageResponse.of(events.findAll(filter, page.toPageable(BY_START)), EventResponse::from);
     }
 
     /** Every parameter is optional; {@code from} and {@code to} refer to the start of the event, inclusively. */
@@ -115,6 +107,17 @@ public class EventService {
         return PageResponse.of(events.findAll(filter, page.toPageable(BY_START)), PublicEventResponse::from);
     }
 
+    /** Returns null, meaning every owner, only for admins who did not ask for a particular one. */
+    private static UUID ownerToList(UUID requestedOwnerId, CurrentUser user) {
+        if (user.isAdmin()) {
+            return requestedOwnerId;
+        }
+        if (requestedOwnerId != null && !requestedOwnerId.equals(user.id())) {
+            throw new ForbiddenException("Organizers can only list their own events");
+        }
+        return user.id();
+    }
+
     private Event lockManageableEvent(UUID eventId, CurrentUser user) {
         Event event = events.findByIdForUpdate(eventId).orElseThrow(EventService::eventNotFound);
         requireManager(event, user);
@@ -122,7 +125,7 @@ public class EventService {
     }
 
     private static void requireManager(Event event, CurrentUser user) {
-        if (!user.isAdmin() && !event.isOwnedBy(user.id())) {
+        if (!user.canManageResourceOf(event.getOwnerId())) {
             throw new ForbiddenException("Only the owner or an admin can access this event");
         }
     }

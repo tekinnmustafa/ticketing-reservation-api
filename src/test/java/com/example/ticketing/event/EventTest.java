@@ -105,10 +105,4 @@ class EventTest {
                 .returns(ErrorCode.CAPACITY_BELOW_OCCUPIED_SEATS, ConflictException::getCode);
         assertThat(event.getCapacity()).isEqualTo(40);
     }
-
-    @Test
-    void knowsItsOwner() {
-        assertThat(event.isOwnedBy(OWNER)).isTrue();
-        assertThat(event.isOwnedBy(UUID.randomUUID())).isFalse();
-    }
 }

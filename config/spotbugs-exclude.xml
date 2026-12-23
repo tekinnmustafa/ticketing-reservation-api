@@ -30,7 +30,7 @@
     -->
     <Match>
         <Or>
-            <Class name="com.example.ticketing.common.web.RequestIdFilter"/>
+            <Class name="com.example.ticketing.common.web.RequestLoggingFilter"/>
             <Class name="com.example.ticketing.common.error.GlobalExceptionHandler"/>
             <Class name="com.example.ticketing.user.UserSeeder"/>
         </Or>

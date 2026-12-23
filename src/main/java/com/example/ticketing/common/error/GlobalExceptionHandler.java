@@ -136,16 +136,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (body instanceof ProblemDetail problem) {
             Map<String, Object> properties = problem.getProperties();
             if (properties == null || !properties.containsKey(ApiProblem.CODE)) {
-                problem.setProperty(ApiProblem.CODE, defaultCodeFor(status));
+                ErrorCode code = defaultCodeFor(status);
+                problem.setProperty(ApiProblem.CODE, code);
+                count(code);
             }
         }
         return super.createResponseEntity(body, headers, status, request);
     }
 
-    /** The HTTP metrics only know the status; the code tells a sold-out event from an outdated version. */
-    private ProblemDetail countedProblem(HttpStatus status, ErrorCode code, String detail) {
-        meters.counter(ERROR_METRIC, "code", code.name()).increment();
+    private ProblemDetail countedProblem(HttpStatusCode status, ErrorCode code, String detail) {
+        count(code);
         return ApiProblem.of(status, code, detail);
+    }
+
+    /** The HTTP metrics only know the status; the code tells a sold-out event from an outdated version. */
+    private void count(ErrorCode code) {
+        meters.counter(ERROR_METRIC, "code", code.name()).increment();
     }
 
     /** Clients know a header by its own name, not by the name of the Java parameter. */
@@ -163,9 +169,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return new FieldViolation(error.getObjectName(), error.getDefaultMessage());
     }
 
-    private static ProblemDetail validationProblem(HttpStatusCode status, List<FieldViolation> violations) {
-        ProblemDetail problem =
-                ApiProblem.of(status, ErrorCode.VALIDATION_FAILED, "One or more values in the request are invalid");
+    private ProblemDetail validationProblem(HttpStatusCode status, List<FieldViolation> violations) {
+        ProblemDetail problem = countedProblem(
+                status, ErrorCode.VALIDATION_FAILED, "One or more values in the request are invalid");
         problem.setProperty(ApiProblem.ERRORS, violations);
         return problem;
     }

@@ -72,10 +72,6 @@ public class Reservation {
         return changeStatusTo(ReservationStatus.CANCELLED);
     }
 
-    public boolean isOwnedBy(UUID candidateId) {
-        return userId.equals(candidateId);
-    }
-
     private boolean changeStatusTo(ReservationStatus target) {
         if (status == target) {
             return false;
