@@ -12,9 +12,9 @@
     </parent>
 
     <groupId>com.example</groupId>
-    <artifactId>ticketing-api</artifactId>
+    <artifactId>ticketing-reservation-api</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>ticketing-api</name>
+    <name>ticketing-reservation-api</name>
     <description>Secure Ticketing and Reservation API</description>
 
     <properties>

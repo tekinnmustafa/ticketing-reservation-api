@@ -1,6 +1,6 @@
 spring:
   application:
-    name: ticketing-api
+    name: ticketing-reservation-api
   web:
     # Validation messages are always English, not in the language of the server or the caller.
     locale: en
@@ -30,7 +30,7 @@ management:
 app:
   security:
     jwt:
-      issuer: ticketing-api
+      issuer: ticketing-reservation-api
       # The fallback only exists so that the project runs without any setup. Always set JWT_SECRET elsewhere.
       secret: ${JWT_SECRET:local-development-secret-do-not-use-anywhere-else}
       access-token-ttl: 15m

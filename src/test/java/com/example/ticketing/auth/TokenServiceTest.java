@@ -118,7 +118,7 @@ class TokenServiceTest {
     }
 
     private static JwtProperties propertiesWithSecret(String secret) {
-        return new JwtProperties("ticketing-api", secret, ACCESS_TTL, REFRESH_TTL);
+        return new JwtProperties("ticketing-reservation-api", secret, ACCESS_TTL, REFRESH_TTL);
     }
 
     private static User userWithId(UUID id) {
