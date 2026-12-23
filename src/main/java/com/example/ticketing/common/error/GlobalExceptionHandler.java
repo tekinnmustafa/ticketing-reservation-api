@@ -3,6 +3,7 @@ package com.example.ticketing.common.error;
 import com.example.ticketing.common.ratelimit.RateLimitExceededException;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.MethodParameter;
@@ -132,9 +133,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> createResponseEntity(
             Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        if (body instanceof ProblemDetail problem
-                && (problem.getProperties() == null || !problem.getProperties().containsKey(ApiProblem.CODE))) {
-            problem.setProperty(ApiProblem.CODE, defaultCodeFor(status));
+        if (body instanceof ProblemDetail problem) {
+            Map<String, Object> properties = problem.getProperties();
+            if (properties == null || !properties.containsKey(ApiProblem.CODE)) {
+                problem.setProperty(ApiProblem.CODE, defaultCodeFor(status));
+            }
         }
         return super.createResponseEntity(body, headers, status, request);
     }

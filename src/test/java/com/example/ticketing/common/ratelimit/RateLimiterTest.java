@@ -63,6 +63,22 @@ class RateLimiterTest {
                 .isThrownBy(() -> rateLimiter.consume(AUTHENTICATION, "a"));
     }
 
+    /** Unused buckets are deleted. If that happened too early, waiting a little would restore the whole allowance. */
+    @Test
+    void doesNotForgetClientsBeforeTheirPeriodIsOver() {
+        RateLimiter hourly = new RateLimiter(
+                new RateLimitProperties(new Limit(2, Duration.ofHours(1)), new Limit(2, Duration.ofMinutes(1))),
+                clock);
+        hourly.consume(AUTHENTICATION, "a");
+        hourly.consume(AUTHENTICATION, "a");
+
+        given(clock.instant()).willReturn(NOW.plus(Duration.ofMinutes(31)));
+        hourly.consume(AUTHENTICATION, "a");
+
+        assertThatExceptionOfType(RateLimitExceededException.class)
+                .isThrownBy(() -> hourly.consume(AUTHENTICATION, "a"));
+    }
+
     @Test
     void clientsAndPoliciesDoNotAffectEachOther() {
         consume(RESERVATION, "a", 2);

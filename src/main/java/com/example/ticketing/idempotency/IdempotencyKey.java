@@ -81,26 +81,6 @@ public class IdempotencyKey {
         return id;
     }
 
-    public UUID getUserId() {
-        return userId;
-    }
-
-    public String getKey() {
-        return key;
-    }
-
-    public String getEndpoint() {
-        return endpoint;
-    }
-
-    public String getRequestHash() {
-        return requestHash;
-    }
-
-    public String getResponseHash() {
-        return responseHash;
-    }
-
     public Integer getResponseStatus() {
         return responseStatus;
     }
@@ -111,10 +91,6 @@ public class IdempotencyKey {
 
     public IdempotencyStatus getStatus() {
         return status;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 
     public Instant getExpiresAt() {

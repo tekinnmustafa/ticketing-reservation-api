@@ -8,6 +8,7 @@ import com.example.ticketing.common.security.TokenClaims;
 import com.example.ticketing.user.User;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -68,7 +69,8 @@ public class TokenService {
      */
     public UUID readRefreshTokenId(String rawToken) {
         try {
-            return UUID.fromString(refreshTokenDecoder.decode(rawToken).getId());
+            // createRefreshToken puts an id into every token
+            return UUID.fromString(Objects.requireNonNull(refreshTokenDecoder.decode(rawToken).getId()));
         } catch (JwtException exception) {
             throw invalidRefreshToken();
         }

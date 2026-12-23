@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.ticketing.audit.AuditAction;
 import com.example.ticketing.audit.AuditLog;
 import com.example.ticketing.audit.AuditLogRepository;
+import com.example.ticketing.audit.AuditResourceType;
 import com.example.ticketing.event.Event;
 import com.example.ticketing.support.IntegrationTest;
 import com.example.ticketing.support.TestEvents;
@@ -71,7 +72,12 @@ class ReservationApiTest {
                 .andExpect(jsonPath("$.seats").value(3))
                 .andExpect(jsonPath("$.eventId").value(event.getId().toString()))
                 .andExpect(jsonPath("$.userId").value(customer.id().toString()));
-        assertThat(auditActionsOf(idOf(response))).containsExactly(AuditAction.RESERVATION_CREATED);
+        assertThat(auditLogs.findAll())
+                .filteredOn(entry -> customer.id().equals(entry.getActorId()))
+                .singleElement()
+                .returns(AuditAction.RESERVATION_CREATED, AuditLog::getAction)
+                .returns(AuditResourceType.RESERVATION, AuditLog::getResourceType)
+                .returns(idOf(response), AuditLog::getResourceId);
     }
 
     @Test

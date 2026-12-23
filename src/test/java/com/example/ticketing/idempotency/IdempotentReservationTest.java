@@ -1,6 +1,7 @@
 package com.example.ticketing.idempotency;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
@@ -52,6 +54,9 @@ class IdempotentReservationTest {
 
     @Autowired
     private IdempotencyKeyRepository keys;
+
+    @Autowired
+    private IdempotencyExecutor executor;
 
     private TestUser organizer;
     private TestUser customer;
@@ -155,6 +160,15 @@ class IdempotentReservationTest {
         assertThat(response.getStatus()).isEqualTo(201);
         assertThat(response.getHeader(REPLAYED)).isEqualTo("false");
         assertThat(reserve(event, 1, key, customer).getHeader(REPLAYED)).isEqualTo("true");
+    }
+
+    /** Only a duplicate key may be answered with an earlier response or a request to try again. */
+    @Test
+    void otherDatabaseErrorsAreNotMistakenForADuplicate() {
+        IdempotentRequest unknownUser = new IdempotentRequest(UUID.randomUUID(), key, "POST /test", "payload");
+
+        assertThatExceptionOfType(DataIntegrityViolationException.class)
+                .isThrownBy(() -> executor.execute(unknownUser, 201, String.class, () -> "done"));
     }
 
     @RepeatedTest(5)

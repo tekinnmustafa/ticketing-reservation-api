@@ -8,6 +8,10 @@ import java.util.UUID;
 
 public record UserResponse(UUID id, String email, Set<Role> roles, Instant createdAt) {
 
+    public UserResponse {
+        roles = Set.copyOf(roles);
+    }
+
     static UserResponse from(User user) {
         return new UserResponse(user.getId(), user.getEmail(), user.getRoles(), user.getCreatedAt());
     }

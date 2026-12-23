@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * would each grant the full allowance; Bucket4j can keep them in Redis or PostgreSQL instead.
  */
 @Component
-public class RateLimiter {
+public final class RateLimiter {
 
     /** Keeps memory bounded even if somebody sends requests from countless addresses. */
     private static final int MAX_BUCKETS = 100_000;
@@ -29,6 +29,7 @@ public class RateLimiter {
         this.properties = properties;
         this.timeMeter = new ClockTimeMeter(clock);
         this.buckets = Caffeine.newBuilder()
+                .ticker(timeMeter::currentTimeNanos)
                 .maximumSize(MAX_BUCKETS)
                 // A bucket nobody used for a whole period is full again, so forgetting it changes nothing
                 .expireAfterAccess(properties.longestPeriod())

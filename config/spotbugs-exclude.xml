@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Findings that were checked and are not problems here. Everything else fails the build. -->
+<FindBugsFilter xmlns="https://github.com/spotbugs/filter/3.0.0">
+    <!-- Injected Spring beans are meant to be shared, so a defensive copy would be wrong. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- Not defects: they only point out where requests enter and that headers cannot be trusted. -->
+    <Match>
+        <Bug pattern="SPRING_ENDPOINT,SERVLET_HEADER,SERVLET_HEADER_USER_AGENT"/>
+    </Match>
+
+    <!-- Written by a bulk update in RefreshTokenRepository. -->
+    <Match>
+        <Class name="com.example.ticketing.auth.RefreshToken"/>
+        <Field name="revokedAt"/>
+        <Bug pattern="UWF_UNWRITTEN_FIELD"/>
+    </Match>
+
+    <!-- The hash only tells requests apart. It is no secret, so the time a comparison takes reveals nothing. -->
+    <Match>
+        <Class name="com.example.ticketing.idempotency.IdempotencyKey"/>
+        <Bug pattern="UNSAFE_HASH_EQUALS"/>
+    </Match>
+
+    <!--
+        Nothing logged here can contain a line break from outside: the servlet container rejects one in a request line,
+        SQL errors contain placeholders instead of values, and demo users come from our own configuration.
+    -->
+    <Match>
+        <Or>
+            <Class name="com.example.ticketing.common.web.RequestIdFilter"/>
+            <Class name="com.example.ticketing.common.error.GlobalExceptionHandler"/>
+            <Class name="com.example.ticketing.user.UserSeeder"/>
+        </Or>
+        <Bug pattern="CRLF_INJECTION_LOGS"/>
+    </Match>
+</FindBugsFilter>

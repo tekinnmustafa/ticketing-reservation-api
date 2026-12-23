@@ -1,6 +1,7 @@
 package com.example.ticketing.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.endsWith;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -137,6 +138,14 @@ class EventApiTest {
                 .andExpect(jsonPath("$.errors[?(@.field == 'title')]").exists())
                 .andExpect(jsonPath("$.errors[?(@.field == 'endsAt')]").exists())
                 .andExpect(jsonPath("$.errors[?(@.field == 'capacity')]").exists());
+    }
+
+    @Test
+    void namesEveryMissingField() throws Exception {
+        send(post("/api/events"), organizer, "{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field")
+                        .value(containsInAnyOrder("title", "venue", "startsAt", "endsAt", "capacity")));
     }
 
     @Test

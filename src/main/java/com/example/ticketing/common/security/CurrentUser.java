@@ -7,6 +7,10 @@ import java.util.UUID;
 /** The authenticated caller. Controllers receive it as a method parameter. */
 public record CurrentUser(UUID id, Set<Role> roles) {
 
+    public CurrentUser {
+        roles = Set.copyOf(roles);
+    }
+
     public boolean isAdmin() {
         return roles.contains(Role.ADMIN);
     }

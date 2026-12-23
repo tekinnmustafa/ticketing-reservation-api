@@ -24,10 +24,11 @@ public class TestDatabaseInitializer implements ApplicationContextInitializer<Co
         if ("postgres".equals(System.getProperty("test.database"))) {
             String database = "test_" + UUID.randomUUID().toString().replace("-", "");
             createDatabase(database);
+            String lockTimeout = context.getEnvironment().getProperty("test.lock-timeout-ms", "10000");
             TestPropertyValues.of(
                             "spring.datasource.url=" + Server.INSTANCE.getJdbcUrl(USER, database),
                             "spring.datasource.username=" + USER,
-                            "spring.datasource.hikari.connection-init-sql=set lock_timeout = '10s'")
+                            "spring.datasource.hikari.connection-init-sql=set lock_timeout = " + lockTimeout)
                     .applyTo(context);
         }
     }

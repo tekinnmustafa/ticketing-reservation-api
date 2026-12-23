@@ -2,6 +2,7 @@ package com.example.ticketing.common.web;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.util.Objects;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -17,8 +18,8 @@ public record PageQuery(
     private static final int DEFAULT_SIZE = 20;
 
     public PageQuery {
-        page = page == null ? 0 : page;
-        size = size == null ? DEFAULT_SIZE : size;
+        page = Objects.requireNonNullElse(page, 0);
+        size = Objects.requireNonNullElse(size, DEFAULT_SIZE);
     }
 
     public Pageable toPageable(Sort sort) {

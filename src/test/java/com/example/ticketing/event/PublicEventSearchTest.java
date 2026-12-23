@@ -19,11 +19,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** All requests are sent without a token. */
+/**
+ * All requests are sent without a token. The search finds the events of everybody, so this class needs a database that
+ * no other test uses. Its property has no meaning except that it prevents sharing the application context.
+ */
 @IntegrationTest
+@TestPropertySource(properties = "test.own-database=public-event-search")
 class PublicEventSearchTest {
 
     @Autowired

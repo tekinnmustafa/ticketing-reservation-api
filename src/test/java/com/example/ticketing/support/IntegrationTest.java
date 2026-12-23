@@ -11,8 +11,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 
 /**
- * Starts the whole application against a database of its own. Tests are deliberately not transactional: a surrounding
- * test transaction would hide commit and rollback behaviour. They share data, so each test uses its own users.
+ * Starts the whole application. Tests are deliberately not transactional: a surrounding test transaction would hide
+ * commit and rollback behaviour. Classes with the same configuration share one application and its database, so each
+ * test creates its own users and events and never deletes or counts the data of others.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

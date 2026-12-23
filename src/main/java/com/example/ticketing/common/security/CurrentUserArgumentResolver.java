@@ -2,6 +2,7 @@ package com.example.ticketing.common.security;
 
 import com.example.ticketing.user.Role;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.core.MethodParameter;
@@ -29,10 +30,11 @@ class CurrentUserArgumentResolver implements HandlerMethodArgumentResolver {
             WebDataBinderFactory binderFactory) {
         if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken authentication) {
             Jwt jwt = authentication.getToken();
-            List<String> roles = jwt.getClaimAsStringList(TokenClaims.ROLES);
+            // TokenService puts both into every access token
+            String userId = Objects.requireNonNull(jwt.getSubject());
+            List<String> roles = Objects.requireNonNull(jwt.getClaimAsStringList(TokenClaims.ROLES));
             return new CurrentUser(
-                    UUID.fromString(jwt.getSubject()),
-                    roles.stream().map(Role::valueOf).collect(Collectors.toUnmodifiableSet()));
+                    UUID.fromString(userId), roles.stream().map(Role::valueOf).collect(Collectors.toSet()));
         }
         throw new IllegalStateException("CurrentUser is only available on endpoints that require authentication");
     }
