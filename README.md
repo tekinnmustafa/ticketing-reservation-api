@@ -1,5 +1,7 @@
 # Ticketing & Reservation API
 
+[![Build](https://github.com/tekinnmustafa/ticketing-reservation-api/actions/workflows/build.yml/badge.svg)](https://github.com/tekinnmustafa/ticketing-reservation-api/actions/workflows/build.yml)
+
 Organizers publish events, customers reserve seats. The two promises this project is built around: an event is **never oversold**, and a repeated request **never reserves twice**, no matter how many requests arrive at the same time.
 
 Java 21, Spring Boot 4, Spring Security, JPA/Hibernate, Flyway, H2 or PostgreSQL.
@@ -9,6 +11,8 @@ Java 21, Spring Boot 4, Spring Security, JPA/Hibernate, Flyway, H2 or PostgreSQL
 All you need is Java 21 or newer. Maven is downloaded by the wrapper, and the database runs in memory.
 
 ```bash
+git clone https://github.com/tekinnmustafa/ticketing-reservation-api.git
+cd ticketing-reservation-api
 ./mvnw spring-boot:run
 ```
 
@@ -233,6 +237,8 @@ The same tests also run on a real PostgreSQL, without Docker. It is downloaded o
 ```
 
 Other platforms are `darwin-arm64v8` (the default), `darwin-amd64` and `windows-amd64`.
+
+GitHub Actions runs both, and starts the Docker setup, on every push to `main` and on every pull request.
 
 ## Configuration
 
