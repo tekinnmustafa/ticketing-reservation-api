@@ -106,7 +106,7 @@ class AuthFlowTest {
                         .content("{\"email\": \"%s\", \"password\": \" \"}".formatted(email)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[?(@.message == 'must not be blank')]").exists())
-                .andExpect(jsonPath("$.errors[?(@.message == 'must be at least 8 characters long')]").exists());
+                .andExpect(jsonPath("$.errors[?(@.message == 'must be 8 to 72 characters long')]").exists());
     }
 
     @Test

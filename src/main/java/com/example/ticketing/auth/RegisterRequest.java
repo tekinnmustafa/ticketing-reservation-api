@@ -11,7 +11,10 @@ import jakarta.validation.constraints.Size;
  */
 public record RegisterRequest(
         @NotBlank @Email @Size(max = 254) String email,
-        @NotBlank @Size(min = 8, message = "must be at least {min} characters long") @MaxUtf8Bytes(72) String password,
+        @NotBlank
+                @Size(min = 8, max = 72, message = "must be {min} to {max} characters long")
+                @MaxUtf8Bytes(72)
+                String password,
         RegistrationRole role) {
 
     public RegisterRequest {

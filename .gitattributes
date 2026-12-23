@@ -1,0 +1,4 @@
+* text=auto
+# Must keep Unix line endings, also when checked out on Windows: the Docker build runs it on Linux
+mvnw text eol=lf
+*.cmd text eol=crlf

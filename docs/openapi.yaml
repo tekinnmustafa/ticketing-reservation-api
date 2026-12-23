@@ -1,0 +1,717 @@
+openapi: 3.1.0
+info:
+  description: "Organizers publish events, customers reserve seats. Log in with `POST\
+    \ /api/auth/login` and send the access token as a bearer token."
+  title: Ticketing & Reservation API
+  version: "1.0"
+servers:
+- description: Generated server url
+  url: http://localhost:8080
+security:
+- bearerToken: []
+paths:
+  /api/auth/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      security: []
+      summary: Issues an access token and a refresh token
+      tags:
+      - Authentication
+  /api/auth/refresh:
+    post:
+      description: Every refresh token works once. Using it again ends the whole session.
+      operationId: refresh
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      security: []
+      summary: Exchanges a refresh token for new tokens
+      tags:
+      - Authentication
+  /api/auth/register:
+    post:
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      security: []
+      summary: Registers a customer or an organizer
+      tags:
+      - Authentication
+  /api/events:
+    get:
+      operationId: list
+      parameters:
+      - in: query
+        name: ownerId
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 10000
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponseEventResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: Lists events including drafts; organizers only get their own
+      tags:
+      - Events
+    post:
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEventRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventResponse"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: Creates a draft owned by the caller
+      tags:
+      - Events
+  /api/events/public:
+    get:
+      description: "Open to everyone, also without a token."
+      operationId: searchPublished
+      parameters:
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          minLength: 0
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 10000
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponsePublicEventResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      security: []
+      summary: Searches published events by start and by text in title or venue
+      tags:
+      - Events
+  /api/events/{eventId}/reservations:
+    post:
+      description: Repeating the request with the same `Idempotency-Key` returns the
+        first response instead of reserving again. Using the key for a different request
+        is an error.
+      operationId: reserve
+      parameters:
+      - in: path
+        name: eventId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          maxLength: 255
+          minLength: 0
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReservationRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: Reserved
+          headers:
+            Idempotent-Replayed:
+              description: '`true` if this is the response to an earlier request'
+              style: simple
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: Reserves seats; they are released again if the reservation is not confirmed
+        in time
+      tags:
+      - Reservations
+  /api/events/{id}:
+    delete:
+      operationId: delete
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: Deletes a draft
+      tags:
+      - Events
+    get:
+      operationId: get
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: Returns an event; drafts only for their owner and admins
+      tags:
+      - Events
+    put:
+      description: '`version` must be the one last read. The capacity cannot drop
+        below the occupied seats.'
+      operationId: update
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEventRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: "Updates an event of the caller, or any event for admins"
+      tags:
+      - Events
+  /api/events/{id}/publish:
+    post:
+      operationId: publish
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: "Publishes a draft, so that seats can be reserved"
+      tags:
+      - Events
+  /api/reservations/{id}/cancel:
+    post:
+      operationId: cancel
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: Cancels a reservation and frees its seats; repeating it changes nothing
+      tags:
+      - Reservations
+  /api/reservations/{id}/confirm:
+    post:
+      operationId: confirm
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: Confirms a pending reservation; repeating it changes nothing
+      tags:
+      - Reservations
+components:
+  schemas:
+    CreateEventRequest:
+      type: object
+      properties:
+        capacity:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+        endsAt:
+          type: string
+          format: date-time
+        startsAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+          maxLength: 200
+          minLength: 0
+        venue:
+          type: string
+          maxLength: 200
+          minLength: 0
+      required:
+      - capacity
+      - endsAt
+      - startsAt
+      - title
+      - venue
+    CreateReservationRequest:
+      type: object
+      properties:
+        seats:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+      required:
+      - seats
+    EventResponse:
+      type: object
+      properties:
+        capacity:
+          type: integer
+          format: int32
+        endsAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        published:
+          type: boolean
+        startsAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        venue:
+          type: string
+        version:
+          type: integer
+          format: int64
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+      required:
+      - email
+      - password
+    PageResponseEventResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PageResponsePublicEventResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicEventResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    Problem:
+      type: object
+      description: "RFC 9457 problem details, extended by `code` and `errors`"
+      properties:
+        code:
+          type: string
+          enum:
+          - INVALID_REQUEST
+          - VALIDATION_FAILED
+          - RESOURCE_NOT_FOUND
+          - UNAUTHENTICATED
+          - ACCESS_DENIED
+          - INVALID_CREDENTIALS
+          - INVALID_REFRESH_TOKEN
+          - EMAIL_ALREADY_REGISTERED
+          - EVENT_ALREADY_PUBLISHED
+          - EVENT_ALREADY_STARTED
+          - EVENT_NOT_PUBLISHED
+          - CAPACITY_BELOW_OCCUPIED_SEATS
+          - INSUFFICIENT_SEATS
+          - VERSION_CONFLICT
+          - INVALID_RESERVATION_STATE
+          - IDEMPOTENCY_KEY_REUSED
+          - RATE_LIMIT_EXCEEDED
+          - TEMPORARILY_UNAVAILABLE
+          - INTERNAL_ERROR
+        detail:
+          type: string
+          description: For humans; may change at any time
+        errors:
+          type: array
+          description: Only for VALIDATION_FAILED
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+        status:
+          type: integer
+          format: int32
+        title:
+          type: string
+    PublicEventResponse:
+      type: object
+      properties:
+        capacity:
+          type: integer
+          format: int32
+        endsAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        venue:
+          type: string
+    RefreshRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+      required:
+      - refreshToken
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          minLength: 0
+        password:
+          type: string
+          maxLength: 72
+          minLength: 8
+        role:
+          type: string
+          enum:
+          - CUSTOMER
+          - ORGANIZER
+      required:
+      - email
+      - password
+    ReservationResponse:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        eventId:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        seats:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+          - PENDING
+          - CONFIRMED
+          - CANCELLED
+        userId:
+          type: string
+          format: uuid
+    TokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+    UpdateEventRequest:
+      type: object
+      properties:
+        capacity:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+        endsAt:
+          type: string
+          format: date-time
+        startsAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+          maxLength: 200
+          minLength: 0
+        venue:
+          type: string
+          maxLength: 200
+          minLength: 0
+        version:
+          type: integer
+          format: int64
+      required:
+      - capacity
+      - endsAt
+      - startsAt
+      - title
+      - venue
+      - version
+    UserResponse:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        email:
+          type: string
+        id:
+          type: string
+          format: uuid
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+            - ADMIN
+            - ORGANIZER
+            - CUSTOMER
+          uniqueItems: true
+  securitySchemes:
+    bearerToken:
+      bearerFormat: JWT
+      scheme: bearer
+      type: http

@@ -1,0 +1,203 @@
+# Ticketing & Reservation API
+
+Organizers publish events, customers reserve seats. The two promises this project is built around: an event is **never oversold**, and a repeated request **never reserves twice**, no matter how many requests arrive at the same time.
+
+Java 21, Spring Boot 4, Spring Security, JPA/Hibernate, Flyway, H2 or PostgreSQL.
+
+## Quick start
+
+All you need is Java 21 or newer. Maven is downloaded by the wrapper, and the database runs in memory.
+
+```bash
+./mvnw spring-boot:run
+```
+
+On Windows, use `mvnw.cmd`. Then open <http://localhost:8080/swagger-ui.html>. If port 8080 is taken, set `SERVER_PORT`.
+
+**With PostgreSQL (optional, needs Docker):**
+
+```bash
+docker compose up --build
+```
+
+If port 8080 is taken, set `APP_PORT`. `docker compose down --volumes` removes everything again.
+
+### Demo users
+
+| Role | Email | Password |
+|---|---|---|
+| ADMIN | `admin@example.com` | `Admin-Demo-1` |
+| ORGANIZER | `organizer@example.com` | `Organizer-Demo-1` |
+| CUSTOMER | `customer@example.com` | `Customer-Demo-1` |
+
+They are created at startup from `application.yml`. With the PostgreSQL profile this is off unless `SEED_DEMO_USERS=true`, which `compose.yaml` sets.
+
+## A walk through the API
+
+The commands work in Bash, Zsh and Git Bash. In Swagger UI, log in, then paste the access token under *Authorize*.
+
+**1. Log in**
+
+```bash
+API=http://localhost:8080
+field() { sed -E "s/.*\"$1\":\"?([^\",}]*).*/\1/"; }
+login() { curl -s "$API/api/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$1\",\"password\":\"$2\"}"; }
+ORGANIZER=$(login organizer@example.com 'Organizer-Demo-1' | field accessToken)
+CUSTOMER=$(login customer@example.com 'Customer-Demo-1' | field accessToken)
+```
+
+**2. Create and publish an event with 10 seats**
+
+```bash
+EVENT=$(curl -s "$API/api/events" -H "Authorization: Bearer $ORGANIZER" -H 'Content-Type: application/json' \
+  -d '{"title":"Jazz Night","venue":"City Hall","startsAt":"2030-05-01T18:00:00Z","endsAt":"2030-05-01T21:00:00Z","capacity":10}' | field id)
+curl -s -X POST "$API/api/events/$EVENT/publish" -H "Authorization: Bearer $ORGANIZER"
+```
+
+**3. Reserve two seats, then repeat the same request**
+
+```bash
+reserve() { curl -s -i "$API/api/events/$EVENT/reservations" -H "Authorization: Bearer $CUSTOMER" -H "Idempotency-Key: $1" -H 'Content-Type: application/json' -d "{\"seats\":$2}"; }
+reserve "first-$EVENT" 2
+reserve "first-$EVENT" 2
+```
+
+Both responses contain the same reservation. The second has the header `Idempotent-Replayed: true`.
+
+**4. Confirm it**
+
+```bash
+RESERVATION=$(reserve "first-$EVENT" 2 | tail -1 | field id)
+curl -s -X POST "$API/api/reservations/$RESERVATION/confirm" -H "Authorization: Bearer $CUSTOMER"
+```
+
+**5. Try to oversell: 40 requests at once for the 8 seats that are left**
+
+```bash
+seq 40 | xargs -P 40 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$API/api/events/$EVENT/reservations" \
+  -H "Authorization: Bearer $CUSTOMER" -H "Idempotency-Key: parallel-$EVENT-{}" -H 'Content-Type: application/json' -d '{"seats":1}' | sort | uniq -c
+```
+
+Exactly 8 times `201`, 32 times `409`.
+
+## Authentication
+
+1. `POST /api/auth/login` returns an access token (15 minutes) and a refresh token (7 days).
+2. The access token is sent with every request: `Authorization: Bearer <token>`.
+3. When it has expired, `POST /api/auth/refresh` exchanges the refresh token for two new tokens. Every refresh token works once; using one again ends the session.
+
+A sample access token:
+
+```text
+eyJraWQiOiIzZERmeUQ1aGhuRWo4UlZYU1VaSndQLTl2QU1zOVlWVHc2VnRTX1JUamVNIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJzdWIiOiJiMTg5MWNkYy1lOGY1LTQzYjAtOTFjMy03MDFhMGFiYTE2MjAiLCJyb2xlcyI6WyJDVVNUT01FUiJdLCJpc3MiOiJ0aWNrZXRpbmctcmVzZXJ2YXRpb24tYXBpIiwiZXhwIjoxNzk4MDQ3MDIwLCJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzk4MDQ2MTIwLCJqdGkiOiIwZDU5M2EzZS03NGVkLTRmNTMtODMyZC01YjMwYWZhOTdkMjkifQ.DrjAj2uz-wzzUQF2Y0Us0bSBjbpdQ4AeYwXYbOCGufk
+```
+
+Decoded:
+
+```json
+{"kid": "3dDfyD5hhnEj8RVXSUZJwP-9vAMs9YVTw6VtS_RTjeM", "typ": "JWT", "alg": "HS256"}
+{
+  "sub": "b1891cdc-e8f5-43b0-91c3-701a0aba1620",
+  "roles": [
+    "CUSTOMER"
+  ],
+  "iss": "ticketing-reservation-api",
+  "exp": 1798047020,
+  "token_type": "access",
+  "iat": 1798046120,
+  "jti": "0d593a3e-74ed-4f53-832d-5b30afa97d29"
+}
+```
+
+`sub` is the id of the user. A `token_type` of `refresh` is rejected everywhere except at the refresh endpoint.
+
+## API
+
+The full description is in [docs/openapi.yaml](docs/openapi.yaml), which a test keeps identical to the code.
+
+| Endpoint | Who |
+|---|---|
+| `POST /api/auth/register`, `/login`, `/refresh` | everyone |
+| `GET /api/events/public?from&to&q` | everyone |
+| `GET /api/events/{id}` | every user; drafts only for owner and ADMIN |
+| `GET /api/events?ownerId` | ORGANIZER (own events), ADMIN |
+| `POST /api/events` | ORGANIZER, ADMIN |
+| `PUT /api/events/{id}`, `DELETE /api/events/{id}`, `POST /api/events/{id}/publish` | owner, ADMIN |
+| `POST /api/events/{id}/reservations` with `Idempotency-Key` | CUSTOMER, ADMIN |
+| `POST /api/reservations/{id}/confirm`, `/cancel` | the customer who reserved, ADMIN |
+| `GET /actuator/health`, `/actuator/info` | everyone |
+| `GET /actuator/metrics` | ADMIN |
+
+Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem with a stable `code`:
+
+```json
+{"title": "Conflict", "status": 409, "detail": "Not enough free seats: 0 left", "code": "INSUFFICIENT_SEATS"}
+```
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| [Row lock on the event](docs/adr/0001-prevent-overselling-with-a-row-lock.md) | Seats are counted only after competing requests have finished |
+| [Idempotency key and reservation in one transaction](docs/adr/0002-store-idempotency-keys-with-the-reservation.md) | Never a key without a reservation, or the other way round |
+| [Short access tokens, rotating refresh tokens](docs/adr/0003-short-access-tokens-and-rotating-refresh-tokens.md) | A stolen token is of little use, and its reuse is noticed |
+| [Pending reservations hold seats for 15 minutes](docs/adr/0004-pending-reservations-hold-their-seats.md) | A reservation can be relied on, but does not block seats forever |
+| [Rate limits in memory](docs/adr/0005-keep-rate-limits-in-memory.md) | No extra infrastructure for a single instance |
+| [References by id between features](docs/adr/0006-refer-to-other-features-by-id.md) | Clear boundaries, nothing loaded by accident |
+
+Roles are checked on the controllers, ownership in the services. Entities enforce their own rules (`reservation.confirm()`), services handle transactions and locks, and one exception handler turns every failure into a response.
+
+### Where the case leaves room
+
+| Question | Choice |
+|---|---|
+| Who confirms or cancels? | The customer who reserved, or an ADMIN |
+| Confirming or cancelling twice? | 200 with the same result; confirming a cancelled reservation is a 409 |
+| Can somebody register as ADMIN? | No, only as CUSTOMER or ORGANIZER |
+| Two organizers edit the same event? | `PUT` requires the `version` last read; an outdated one is a 409 |
+| "CRUD", but no endpoint to read or delete one event? | Added `GET` and `DELETE /api/events/{id}`; only drafts can be deleted |
+| Somebody else's resource? | 403 |
+
+## Tests
+
+```bash
+./mvnw verify
+```
+
+Runs 334 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+
+- **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity. Each of these tests was checked by removing the protection and watching it fail.
+- **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.
+
+The same tests also run on a real PostgreSQL, without Docker. It is downloaded once:
+
+```bash
+./mvnw test -Dtest.database=postgres -Dpostgres.platform=linux-amd64
+```
+
+Other platforms are `darwin-arm64v8` (the default), `darwin-amd64` and `windows-amd64`.
+
+## Configuration
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | `postgres` for PostgreSQL | H2 in memory |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Database of the `postgres` profile | none, required there |
+| `JWT_SECRET` | At least 32 bytes | random at every start; required with `postgres` |
+| `SEED_DEMO_USERS` | Demo users with the `postgres` profile | `false` |
+| `SERVER_PORT` | HTTP port | `8080` |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | `native` behind a trusted proxy | off |
+
+Lifetimes and rate limits are in [application.yml](src/main/resources/application.yml) under `app`. By default 10 authentication requests per minute and address, and 60 reservations per minute and user, are allowed.
+
+## Observability
+
+- Every response has an `X-Request-Id`, which also appears in every log line of that request.
+- `ticketing.reservations` counts created, confirmed, cancelled and expired reservations, and `ticketing.errors` counts failures by code. Both are available under `/actuator/metrics`.
+- Changes to events and reservations, registrations and logins are recorded in `audit_logs`, in the same transaction as the change itself.
+
+## Known limits
+
+- The public search ignores case, but not Turkish letters: `istanbul` does not find `İstanbul`.
+- Several instances need shared rate limits and a common `JWT_SECRET`.
+- Metrics are only exposed as JSON. For Prometheus, its registry would be added and Actuator moved to an internal port.

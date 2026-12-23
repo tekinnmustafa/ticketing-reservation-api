@@ -68,7 +68,9 @@ class AccessMatrixTest {
             allow(POST, "/api/reservations/{id}/confirm", "", CUSTOMER, ADMIN),
             allow(POST, "/api/reservations/{id}/cancel", "", CUSTOMER, ADMIN));
 
-    private static final List<Endpoint> ACTUATOR = List.of(
+    private static final List<Endpoint> TOOLS = List.of(
+            allow(GET, "/v3/api-docs", "", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
+            allow(GET, "/swagger-ui/index.html", "", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
             allow(GET, "/actuator/health", "", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
             allow(GET, "/actuator/info", "", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
             allow(GET, "/actuator/metrics", "", ADMIN));
@@ -112,7 +114,7 @@ class AccessMatrixTest {
     }
 
     private static Stream<Arguments> everyEndpointWithEveryCaller() {
-        return Stream.of(API, ACTUATOR)
+        return Stream.of(API, TOOLS)
                 .flatMap(List::stream)
                 .flatMap(endpoint -> Arrays.stream(Caller.values()).map(caller -> Arguments.of(endpoint, caller)));
     }

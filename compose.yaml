@@ -1,0 +1,35 @@
+# Runs the application with PostgreSQL instead of the in-memory database:
+#   docker compose up --build
+# The defaults are for trying it out on your own computer only.
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ticketing
+      POSTGRES_USER: ticketing
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-only}
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U ticketing -d ticketing
+      interval: 2s
+      retries: 30
+
+  app:
+    build: .
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://database:5432/ticketing
+      DB_USERNAME: ticketing
+      DB_PASSWORD: ${DB_PASSWORD:-local-only}
+      # Without a value, Spring creates a random secret at every start ("$$" is a literal "$" for Compose).
+      JWT_SECRET: "${JWT_SECRET:-$${random.uuid}$${random.uuid}}"
+      SEED_DEMO_USERS: "true"
+
+volumes:
+  database:

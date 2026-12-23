@@ -34,6 +34,10 @@ public class SecurityConfig {
     private static final RequestMatcher PUBLIC_ENDPOINTS = new OrRequestMatcher(
             PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/auth/**"),
             PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/api/events/public"),
+            PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/v3/api-docs/**"),
+            PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/v3/api-docs.yaml"),
+            PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/swagger-ui.html"),
+            PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/swagger-ui/**"),
             PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/actuator/health/**"),
             PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/actuator/info"));
 

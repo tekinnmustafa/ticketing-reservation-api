@@ -28,6 +28,17 @@ management:
         # Health and info are public, everything else is for admins (see SecurityConfig).
         include: health,info,metrics
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+  default-produces-media-type: application/json
+  # A stable order keeps docs/openapi.yaml comparable.
+  writer-with-order-by-keys: true
+  # Errors are described in OpenApiConfig.
+  override-with-generic-response: false
+
 logging:
   pattern:
     # Set by RequestIdFilter; empty in log lines that do not belong to a request.

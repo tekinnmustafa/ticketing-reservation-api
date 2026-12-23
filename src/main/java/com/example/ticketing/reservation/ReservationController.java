@@ -7,6 +7,10 @@ import com.example.ticketing.common.security.CustomerOrAdmin;
 import com.example.ticketing.idempotency.IdempotencyExecutor;
 import com.example.ticketing.idempotency.IdempotentRequest;
 import com.example.ticketing.idempotency.IdempotentResult;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -22,9 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api")
+@Tag(name = "Reservations")
 @CustomerOrAdmin
 public class ReservationController {
 
+    private static final String REPLAYED = "Idempotent-Replayed";
     private static final String RESERVE = "POST /api/events/{eventId}/reservations";
 
     private final ReservationService reservationService;
@@ -35,7 +41,15 @@ public class ReservationController {
         this.idempotency = idempotency;
     }
 
-    /** Repeating the request with the same key returns the first response instead of reserving again. */
+    @Operation(
+            summary = "Reserves seats; they are released again if the reservation is not confirmed in time",
+            description = "Repeating the request with the same `Idempotency-Key` returns the first response instead of "
+                    + "reserving again. Using the key for a different request is an error.")
+    @ApiResponse(
+            responseCode = "201",
+            description = "Reserved",
+            headers = @Header(name = REPLAYED, description = "`true` if this is the response to an earlier request"),
+            useReturnTypeSchema = true)
     @PostMapping("/events/{eventId}/reservations")
     @RateLimited(RateLimitPolicy.RESERVATION)
     public ResponseEntity<ReservationResponse> reserve(
@@ -49,15 +63,17 @@ public class ReservationController {
                 ReservationResponse.class,
                 () -> reservationService.reserve(eventId, request, user));
         return ResponseEntity.status(result.httpStatus())
-                .header("Idempotent-Replayed", String.valueOf(result.replayed()))
+                .header(REPLAYED, String.valueOf(result.replayed()))
                 .body(result.body());
     }
 
+    @Operation(summary = "Confirms a pending reservation; repeating it changes nothing")
     @PostMapping("/reservations/{id}/confirm")
     public ReservationResponse confirm(@PathVariable UUID id, CurrentUser user) {
         return reservationService.confirm(id, user);
     }
 
+    @Operation(summary = "Cancels a reservation and frees its seats; repeating it changes nothing")
     @PostMapping("/reservations/{id}/cancel")
     public ReservationResponse cancel(@PathVariable UUID id, CurrentUser user) {
         return reservationService.cancel(id, user);
