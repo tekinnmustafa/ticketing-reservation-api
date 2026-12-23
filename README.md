@@ -12,7 +12,13 @@ All you need is Java 21 or newer. Maven is downloaded by the wrapper, and the da
 ./mvnw spring-boot:run
 ```
 
-On Windows, use `mvnw.cmd`. Then open <http://localhost:8080/swagger-ui.html>. If port 8080 is taken, set `SERVER_PORT`.
+On Windows, use `mvnw.cmd`. Then open <http://localhost:8080/swagger-ui.html>. Ctrl+C stops the application, and its data is gone.
+
+If another program uses port 8080, choose a different one. Do not wait for an error message: depending on the system, both programs start, and requests to `localhost` may reach the wrong one.
+
+```bash
+SERVER_PORT=8081 ./mvnw spring-boot:run
+```
 
 **With PostgreSQL (optional, needs Docker):**
 
@@ -34,7 +40,9 @@ They are created at startup from `application.yml`. With the PostgreSQL profile 
 
 ## A walk through the API
 
-The commands work in Bash, Zsh and Git Bash. In Swagger UI, log in, then paste the access token under *Authorize*.
+Leave the application running and open a second terminal. The commands work in Bash, Zsh and Git Bash. If you changed the port, change it in the first line as well.
+
+Prefer clicking? In Swagger UI, log in, then paste the access token under *Authorize*.
 
 **1. Log in**
 
@@ -78,7 +86,51 @@ seq 40 | xargs -P 40 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$API/api/eve
   -H "Authorization: Bearer $CUSTOMER" -H "Idempotency-Key: parallel-$EVENT-{}" -H 'Content-Type: application/json' -d '{"seats":1}' | sort | uniq -c
 ```
 
-Exactly 8 times `201`, 32 times `409`.
+Exactly 8 times `201`, 32 times `409`. If you repeat the steps within a minute, you will also see `429`: every user may send 60 reservations per minute.
+
+**6. Cancel, and the two seats can be reserved again**
+
+```bash
+curl -s -X POST "$API/api/reservations/$RESERVATION/cancel" -H "Authorization: Bearer $CUSTOMER"
+reserve "after-cancel-$EVENT" 2
+```
+
+**7. Try something that is not allowed**
+
+```bash
+curl -s "$API/api/events" -H "Authorization: Bearer $CUSTOMER"
+curl -s "$API/api/events"
+```
+
+The list contains drafts, so a customer gets a `403`. Without a token it is a `401`.
+
+**8. Use a refresh token twice**
+
+```bash
+REFRESH=$(login customer@example.com 'Customer-Demo-1' | field refreshToken)
+refresh() { curl -s "$API/api/auth/refresh" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$REFRESH\"}"; }
+refresh
+refresh
+```
+
+The first call returns new tokens. The second is rejected, and the new tokens cannot be refreshed any more either, because the first token might have been stolen.
+
+**9. Look at the metrics as an admin**
+
+```bash
+ADMIN=$(login admin@example.com 'Admin-Demo-1' | field accessToken)
+curl -s "$API/actuator/metrics/ticketing.errors" -H "Authorization: Bearer $ADMIN"
+```
+
+**10. Guess passwords until the rate limit stops you**
+
+```bash
+for i in $(seq 12); do
+  curl -s -o /dev/null -w '%{http_code}\n' "$API/api/auth/login" -H 'Content-Type: application/json' -d '{"email":"nobody@example.com","password":"wrong"}'
+done
+```
+
+First `401`, then `429`. This is the last step because it also blocks your own logins for a while: the limit is 10 per minute and address, and one login comes back every 6 seconds.
 
 ## Authentication
 
