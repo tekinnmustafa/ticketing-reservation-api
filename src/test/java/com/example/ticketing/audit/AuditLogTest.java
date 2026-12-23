@@ -18,6 +18,7 @@ class AuditLogTest {
     }
 
     private static AuditLog withUserAgent(String userAgent) {
-        return new AuditLog(null, "LOGIN_FAILED", "USER", null, "127.0.0.1", userAgent, Instant.EPOCH);
+        return new AuditLog(
+                null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, null, "127.0.0.1", userAgent, Instant.EPOCH);
     }
 }

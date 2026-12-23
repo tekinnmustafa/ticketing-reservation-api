@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -28,8 +30,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 switch (exception) {
                     case NotFoundException ignored -> HttpStatus.NOT_FOUND;
                     case ConflictException ignored -> HttpStatus.CONFLICT;
+                    case UnauthorizedException ignored -> HttpStatus.UNAUTHORIZED;
                 };
         return ApiProblem.of(status, exception.getCode(), exception.getMessage());
+    }
+
+    @ExceptionHandler
+    ProblemDetail handleAuthenticationException(AuthenticationException exception) {
+        return ApiProblem.of(
+                HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "A valid access token is required");
+    }
+
+    /** Without this method, {@link #handleUnexpectedException} would turn a denied {@code @PreAuthorize} into a 500. */
+    @ExceptionHandler
+    ProblemDetail handleAccessDeniedException(AccessDeniedException exception) {
+        return ApiProblem.of(
+                HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "You are not allowed to perform this action");
     }
 
     /** Logs the cause but never exposes it: internal messages can leak SQL, class names or data. */

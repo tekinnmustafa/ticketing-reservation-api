@@ -1,6 +1,10 @@
 spring:
   application:
     name: ticketing-api
+  web:
+    # Validation messages are always English, not in the language of the server or the caller.
+    locale: en
+    locale-resolver: fixed
   datasource:
     # LOCK_TIMEOUT: how long (ms) a transaction waits for a row lock before failing.
     url: jdbc:h2:mem:ticketing;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000
@@ -22,3 +26,25 @@ management:
     web:
       exposure:
         include: health,info
+
+app:
+  security:
+    jwt:
+      issuer: ticketing-api
+      # The fallback only exists so that the project runs without any setup. Always set JWT_SECRET elsewhere.
+      secret: ${JWT_SECRET:local-development-secret-do-not-use-anywhere-else}
+      access-token-ttl: 15m
+      refresh-token-ttl: 7d
+  # Demo accounts for trying out the API locally.
+  seed:
+    enabled: true
+    users:
+      - email: admin@example.com
+        password: Admin-Demo-1
+        roles: ADMIN
+      - email: organizer@example.com
+        password: Organizer-Demo-1
+        roles: ORGANIZER
+      - email: customer@example.com
+        password: Customer-Demo-1
+        roles: CUSTOMER

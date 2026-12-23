@@ -3,7 +3,9 @@ package com.example.ticketing.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import com.example.ticketing.audit.AuditAction;
 import com.example.ticketing.audit.AuditLog;
+import com.example.ticketing.audit.AuditResourceType;
 import com.example.ticketing.event.Event;
 import com.example.ticketing.idempotency.IdempotencyKey;
 import com.example.ticketing.idempotency.IdempotencyStatus;
@@ -125,7 +127,8 @@ class SchemaMappingTest {
     @Test
     void storesAuditLogsWithoutAnActor() {
         AuditLog saved = entityManager.persistAndFlush(
-                new AuditLog(null, "LOGIN_FAILED", "USER", null, "2001:db8::1", "curl/8", NOW));
+                new AuditLog(
+                null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, null, "2001:db8::1", "curl/8", NOW));
         entityManager.clear();
 
         assertThat(entityManager.find(AuditLog.class, saved.getId()).getIp()).isEqualTo("2001:db8::1");

@@ -2,6 +2,8 @@ package com.example.ticketing.audit;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -24,11 +26,13 @@ public class AuditLog {
     @Column(updatable = false)
     private UUID actorId;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, updatable = false, length = 50)
-    private String action;
+    private AuditAction action;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, updatable = false, length = 50)
-    private String resourceType;
+    private AuditResourceType resourceType;
 
     @Column(updatable = false)
     private UUID resourceId;
@@ -48,8 +52,8 @@ public class AuditLog {
 
     public AuditLog(
             UUID actorId,
-            String action,
-            String resourceType,
+            AuditAction action,
+            AuditResourceType resourceType,
             UUID resourceId,
             String ip,
             String userAgent,
@@ -79,11 +83,11 @@ public class AuditLog {
         return actorId;
     }
 
-    public String getAction() {
+    public AuditAction getAction() {
         return action;
     }
 
-    public String getResourceType() {
+    public AuditResourceType getResourceType() {
         return resourceType;
     }
 

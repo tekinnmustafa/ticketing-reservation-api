@@ -1,0 +1,132 @@
+package com.example.ticketing.auth;
+
+import com.example.ticketing.audit.AuditAction;
+import com.example.ticketing.audit.AuditResourceType;
+import com.example.ticketing.audit.AuditService;
+import com.example.ticketing.common.error.ConflictException;
+import com.example.ticketing.common.error.ErrorCode;
+import com.example.ticketing.common.error.UnauthorizedException;
+import com.example.ticketing.common.security.JwtProperties;
+import com.example.ticketing.user.User;
+import com.example.ticketing.user.UserRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AuthService {
+
+    private static final String BEARER = "Bearer";
+
+    private final UserRepository users;
+    private final RefreshTokenRepository refreshTokens;
+    private final TokenService tokenService;
+    private final PasswordEncoder passwordEncoder;
+    private final AuditService audit;
+    private final JwtProperties jwtProperties;
+    private final Clock clock;
+    private final String hashForUnknownUsers;
+
+    public AuthService(
+            UserRepository users,
+            RefreshTokenRepository refreshTokens,
+            TokenService tokenService,
+            PasswordEncoder passwordEncoder,
+            AuditService audit,
+            JwtProperties jwtProperties,
+            Clock clock) {
+        this.users = users;
+        this.refreshTokens = refreshTokens;
+        this.tokenService = tokenService;
+        this.passwordEncoder = passwordEncoder;
+        this.audit = audit;
+        this.jwtProperties = jwtProperties;
+        this.clock = clock;
+        this.hashForUnknownUsers = passwordEncoder.encode(UUID.randomUUID().toString());
+    }
+
+    @Transactional
+    public UserResponse register(RegisterRequest request) {
+        String email = User.normalizeEmail(request.email());
+        if (users.existsByEmail(email)) {
+            throw emailAlreadyRegistered();
+        }
+        User user = new User(
+                email,
+                passwordEncoder.encode(request.password()),
+                Set.of(request.role().toRole()),
+                clock.instant());
+        try {
+            users.saveAndFlush(user);
+        } catch (DataIntegrityViolationException exception) {
+            // A concurrent request registered the email after the check above; the unique constraint caught it.
+            throw emailAlreadyRegistered();
+        }
+        audit.record(user.getId(), AuditAction.USER_REGISTERED, AuditResourceType.USER, user.getId());
+        return UserResponse.from(user);
+    }
+
+    /** Commits even when it fails, because failed attempts must stay in the audit log. */
+    @Transactional(noRollbackFor = UnauthorizedException.class)
+    public TokenResponse login(LoginRequest request) {
+        Optional<User> candidate = users.findByEmail(User.normalizeEmail(request.email()));
+        // Unknown emails also cost one BCrypt check. Otherwise the response time would reveal who is registered.
+        boolean passwordMatches = passwordEncoder.matches(
+                request.password(), candidate.map(User::getPasswordHash).orElse(hashForUnknownUsers));
+
+        if (candidate.isEmpty() || !passwordMatches) {
+            UUID attemptedUserId = candidate.map(User::getId).orElse(null);
+            audit.record(null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, attemptedUserId);
+            throw new UnauthorizedException(ErrorCode.INVALID_CREDENTIALS, "Email or password is incorrect");
+        }
+
+        User user = candidate.get();
+        Instant now = clock.instant();
+        user.recordLogin(now);
+        audit.record(user.getId(), AuditAction.LOGIN_SUCCEEDED, AuditResourceType.USER, user.getId());
+        return issueTokens(user, UUID.randomUUID(), now);
+    }
+
+    /**
+     * Exchanges a refresh token for a new token pair. Every refresh token works once. One that is presented again may
+     * have been stolen, so the whole session is revoked. That revocation has to survive the exception, hence
+     * {@code noRollbackFor}.
+     */
+    @Transactional(noRollbackFor = UnauthorizedException.class)
+    public TokenResponse refresh(RefreshRequest request) {
+        UUID tokenId = tokenService.readRefreshTokenId(request.refreshToken());
+        RefreshToken token = refreshTokens.findById(tokenId).orElseThrow(TokenService::invalidRefreshToken);
+        UUID userId = token.getUserId();
+        Instant now = clock.instant();
+
+        if (refreshTokens.revokeIfActive(tokenId, now) == 0) {
+            refreshTokens.revokeFamily(token.getFamilyId(), now);
+            audit.record(userId, AuditAction.REFRESH_TOKEN_REUSED, AuditResourceType.USER, userId);
+            throw TokenService.invalidRefreshToken();
+        }
+
+        User user = users.findById(userId).orElseThrow(TokenService::invalidRefreshToken);
+        audit.record(userId, AuditAction.TOKEN_REFRESHED, AuditResourceType.USER, userId);
+        return issueTokens(user, token.getFamilyId(), now);
+    }
+
+    private TokenResponse issueTokens(User user, UUID familyId, Instant now) {
+        RefreshToken refreshToken = refreshTokens.save(
+                new RefreshToken(user.getId(), familyId, now, now.plus(jwtProperties.refreshTokenTtl())));
+        return new TokenResponse(
+                tokenService.createAccessToken(user, now),
+                tokenService.createRefreshToken(refreshToken),
+                BEARER,
+                jwtProperties.accessTokenTtl().toSeconds());
+    }
+
+    private static ConflictException emailAlreadyRegistered() {
+        return new ConflictException(ErrorCode.EMAIL_ALREADY_REGISTERED, "This email is already registered");
+    }
+}

@@ -4,7 +4,8 @@ package com.example.ticketing.common.error;
  * Base of all expected business failures. It knows nothing about HTTP: {@link GlobalExceptionHandler} picks the
  * status from the subtype. Being sealed, a new subtype does not compile until the handler covers it.
  */
-public abstract sealed class DomainException extends RuntimeException permits ConflictException, NotFoundException {
+public abstract sealed class DomainException extends RuntimeException
+        permits ConflictException, NotFoundException, UnauthorizedException {
 
     private final ErrorCode code;
 
