@@ -1,5 +1,7 @@
 package com.example.ticketing.reservation;
 
+import com.example.ticketing.common.ratelimit.RateLimitPolicy;
+import com.example.ticketing.common.ratelimit.RateLimited;
 import com.example.ticketing.common.security.CurrentUser;
 import com.example.ticketing.common.security.CustomerOrAdmin;
 import com.example.ticketing.idempotency.IdempotencyExecutor;
@@ -35,6 +37,7 @@ public class ReservationController {
 
     /** Repeating the request with the same key returns the first response instead of reserving again. */
     @PostMapping("/events/{eventId}/reservations")
+    @RateLimited(RateLimitPolicy.RESERVATION)
     public ResponseEntity<ReservationResponse> reserve(
             @PathVariable UUID eventId,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,

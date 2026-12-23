@@ -1,5 +1,7 @@
 package com.example.ticketing.common.error;
 
+import com.example.ticketing.common.ratelimit.RateLimitExceededException;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,7 +28,15 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+    private static final String ERROR_METRIC = "ticketing.errors";
+
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private final MeterRegistry meters;
+
+    public GlobalExceptionHandler(MeterRegistry meters) {
+        this.meters = meters;
+    }
 
     @ExceptionHandler
     ProblemDetail handleDomainException(DomainException exception) {
@@ -38,19 +48,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     case ForbiddenException ignored -> HttpStatus.FORBIDDEN;
                     case UnprocessableException ignored -> HttpStatus.UNPROCESSABLE_CONTENT;
                 };
-        return ApiProblem.of(status, exception.getCode(), exception.getMessage());
+        return countedProblem(status, exception.getCode(), exception.getMessage());
     }
 
     @ExceptionHandler
     ProblemDetail handleAuthenticationException(AuthenticationException exception) {
-        return ApiProblem.of(
+        return countedProblem(
                 HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "A valid access token is required");
     }
 
     /** Without this method, {@link #handleUnexpectedException} would turn a denied {@code @PreAuthorize} into a 500. */
     @ExceptionHandler
     ProblemDetail handleAccessDeniedException(AccessDeniedException exception) {
-        return ApiProblem.of(
+        return countedProblem(
                 HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "You are not allowed to perform this action");
     }
 
@@ -63,17 +73,27 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         LOG.warn("Request gave up because of concurrent changes: {}", exception.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "1")
-                .body(ApiProblem.of(
+                .body(countedProblem(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         ErrorCode.TEMPORARILY_UNAVAILABLE,
                         "Too many simultaneous changes; please try again"));
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> handleRateLimitExceeded(RateLimitExceededException exception) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(exception.getRetryAfterSeconds()))
+                .body(countedProblem(
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        ErrorCode.RATE_LIMIT_EXCEEDED,
+                        "Too many requests; please slow down"));
     }
 
     /** Logs the cause but never exposes it: internal messages can leak SQL, class names or data. */
     @ExceptionHandler
     ProblemDetail handleUnexpectedException(Exception exception) {
         LOG.error("Unhandled exception", exception);
-        return ApiProblem.of(
+        return countedProblem(
                 HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "An unexpected error occurred");
     }
 
@@ -117,6 +137,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             problem.setProperty(ApiProblem.CODE, defaultCodeFor(status));
         }
         return super.createResponseEntity(body, headers, status, request);
+    }
+
+    /** The HTTP metrics only know the status; the code tells a sold-out event from an outdated version. */
+    private ProblemDetail countedProblem(HttpStatus status, ErrorCode code, String detail) {
+        meters.counter(ERROR_METRIC, "code", code.name()).increment();
+        return ApiProblem.of(status, code, detail);
     }
 
     /** Clients know a header by its own name, not by the name of the Java parameter. */

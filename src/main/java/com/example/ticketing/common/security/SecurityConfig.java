@@ -1,5 +1,6 @@
 package com.example.ticketing.common.security;
 
+import com.example.ticketing.user.Role;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -23,7 +24,8 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * Decides who gets in at all: everything needs a valid access token unless it is listed here. Which role may do what
- * is declared on the controllers with {@code @PreAuthorize}, and ownership is checked in the services.
+ * is declared on the controllers with {@code @PreAuthorize}, and ownership is checked in the services. Only Actuator,
+ * which has no controllers of ours, gets its role here.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -51,6 +53,8 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(PUBLIC_ENDPOINTS)
                         .permitAll()
+                        .requestMatchers("/actuator/**")
+                        .hasRole(Role.ADMIN.name())
                         .anyRequest()
                         .authenticated())
                 .oauth2ResourceServer(server -> server.bearerTokenResolver(bearerTokenResolver())

@@ -25,6 +25,7 @@ public enum ErrorCode {
     IDEMPOTENCY_KEY_REUSED,
 
     // Worth retrying
+    RATE_LIMIT_EXCEEDED,
     TEMPORARILY_UNAVAILABLE,
 
     // Everything unexpected

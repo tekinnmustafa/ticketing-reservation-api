@@ -1,5 +1,7 @@
 package com.example.ticketing.auth;
 
+import com.example.ticketing.common.ratelimit.RateLimitPolicy;
+import com.example.ticketing.common.ratelimit.RateLimited;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,17 +21,20 @@ public class AuthController {
     }
 
     @PostMapping("/register")
+    @RateLimited(RateLimitPolicy.AUTHENTICATION)
     @ResponseStatus(HttpStatus.CREATED)
     public UserResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
     }
 
     @PostMapping("/login")
+    @RateLimited(RateLimitPolicy.AUTHENTICATION)
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
     }
 
     @PostMapping("/refresh")
+    @RateLimited(RateLimitPolicy.AUTHENTICATION)
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
         return authService.refresh(request);
     }

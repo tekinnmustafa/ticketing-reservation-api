@@ -25,7 +25,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # Health and info are public, everything else is for admins (see SecurityConfig).
+        include: health,info,metrics
+
+logging:
+  pattern:
+    # Set by RequestIdFilter; empty in log lines that do not belong to a request.
+    correlation: "[%X{requestId:-}] "
 
 app:
   security:
@@ -41,6 +47,15 @@ app:
     expiry-check-interval: 1m
   idempotency:
     ttl: 24h
+  rate-limit:
+    # Registration, login and refresh together, per IP address.
+    authentication:
+      requests: 10
+      period: 1m
+    # Per user.
+    reservation:
+      requests: 60
+      period: 1m
   # How often expired idempotency keys and refresh tokens are deleted.
   cleanup-interval: 1h
   # Demo accounts for trying out the API locally.

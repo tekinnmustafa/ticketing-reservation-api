@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -30,6 +31,7 @@ public class ReservationService {
     private final ReservationRepository reservations;
     private final EventRepository events;
     private final AuditService audit;
+    private final ApplicationEventPublisher publisher;
     private final ReservationProperties properties;
     private final Clock clock;
 
@@ -37,11 +39,13 @@ public class ReservationService {
             ReservationRepository reservations,
             EventRepository events,
             AuditService audit,
+            ApplicationEventPublisher publisher,
             ReservationProperties properties,
             Clock clock) {
         this.reservations = reservations;
         this.events = events;
         this.audit = audit;
+        this.publisher = publisher;
         this.properties = properties;
         this.clock = clock;
     }
@@ -111,5 +115,6 @@ public class ReservationService {
 
     private void recordAction(UUID actorId, AuditAction action, Reservation reservation) {
         audit.record(actorId, action, AuditResourceType.RESERVATION, reservation.getId());
+        publisher.publishEvent(new ReservationChanged(action));
     }
 }
