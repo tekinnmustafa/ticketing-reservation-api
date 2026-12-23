@@ -1,0 +1,112 @@
+package com.example.ticketing.common.error;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotBlank;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+class GlobalExceptionHandlerTest {
+
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new FailingController())
+            .setControllerAdvice(new GlobalExceptionHandler())
+            .build();
+
+    @Test
+    void mapsNotFoundTo404() throws Exception {
+        mvc.perform(get("/not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").value("Event not found"));
+    }
+
+    @Test
+    void mapsConflictTo409() throws Exception {
+        mvc.perform(get("/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVENT_ALREADY_PUBLISHED"));
+    }
+
+    @Test
+    void hidesTheCauseOfUnexpectedErrors() throws Exception {
+        mvc.perform(get("/unexpected"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(content().string(not(containsString("secret"))));
+    }
+
+    @Test
+    void listsInvalidBodyFields() throws Exception {
+        mvc.perform(post("/body").contentType(MediaType.APPLICATION_JSON).content("{\"title\": \" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("title"));
+    }
+
+    @Test
+    void listsInvalidParameters() throws Exception {
+        mvc.perform(get("/param").param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("size"));
+    }
+
+    @Test
+    void addsACodeToErrorsRaisedBySpring() throws Exception {
+        mvc.perform(post("/body").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(get("/body"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    record Body(@NotBlank String title) {}
+
+    @RestController
+    static class FailingController {
+
+        @GetMapping("/not-found")
+        void notFound() {
+            throw new NotFoundException("Event not found");
+        }
+
+        @GetMapping("/conflict")
+        void conflict() {
+            throw new ConflictException(ErrorCode.EVENT_ALREADY_PUBLISHED, "Event is already published");
+        }
+
+        @GetMapping("/unexpected")
+        void unexpected() {
+            throw new IllegalStateException("secret internal detail");
+        }
+
+        @PostMapping("/body")
+        void body(@Valid @RequestBody Body body) {
+            // Only reached when validation passes
+        }
+
+        @GetMapping("/param")
+        void param(@RequestParam @Max(100) int size) {
+            // Only reached when validation passes
+        }
+    }
+}

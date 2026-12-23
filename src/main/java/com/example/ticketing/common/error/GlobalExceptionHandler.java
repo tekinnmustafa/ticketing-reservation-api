@@ -1,0 +1,100 @@
+package com.example.ticketing.common.error;
+
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/** The single place where exceptions become HTTP responses. */
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler
+    ProblemDetail handleDomainException(DomainException exception) {
+        HttpStatus status =
+                switch (exception) {
+                    case NotFoundException ignored -> HttpStatus.NOT_FOUND;
+                    case ConflictException ignored -> HttpStatus.CONFLICT;
+                };
+        return ApiProblem.of(status, exception.getCode(), exception.getMessage());
+    }
+
+    /** Logs the cause but never exposes it: internal messages can leak SQL, class names or data. */
+    @ExceptionHandler
+    ProblemDetail handleUnexpectedException(Exception exception) {
+        LOG.error("Unhandled exception", exception);
+        return ApiProblem.of(
+                HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "An unexpected error occurred");
+    }
+
+    /** Rejected {@code @Valid @RequestBody} objects. */
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException exception,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+        List<FieldViolation> violations = exception.getBindingResult().getAllErrors().stream()
+                .map(error -> new FieldViolation(
+                        error instanceof FieldError fieldError ? fieldError.getField() : error.getObjectName(),
+                        error.getDefaultMessage()))
+                .toList();
+        return handleExceptionInternal(exception, validationProblem(status, violations), headers, status, request);
+    }
+
+    /** Rejected constraints on individual parameters, such as {@code @RequestParam @Max(100) int size}. */
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(
+            HandlerMethodValidationException exception,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+        List<FieldViolation> violations = exception.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream()
+                        .map(error -> new FieldViolation(
+                                error instanceof FieldError fieldError
+                                        ? fieldError.getField()
+                                        : result.getMethodParameter().getParameterName(),
+                                error.getDefaultMessage())))
+                .toList();
+        return handleExceptionInternal(exception, validationProblem(status, violations), headers, status, request);
+    }
+
+    /** Every exception Spring MVC handles itself passes through here, so it also gets a {@code code}. */
+    @Override
+    protected ResponseEntity<Object> createResponseEntity(
+            Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (body instanceof ProblemDetail problem
+                && (problem.getProperties() == null || !problem.getProperties().containsKey(ApiProblem.CODE))) {
+            problem.setProperty(ApiProblem.CODE, defaultCodeFor(status));
+        }
+        return super.createResponseEntity(body, headers, status, request);
+    }
+
+    private static ProblemDetail validationProblem(HttpStatusCode status, List<FieldViolation> violations) {
+        ProblemDetail problem =
+                ApiProblem.of(status, ErrorCode.VALIDATION_FAILED, "One or more values in the request are invalid");
+        problem.setProperty(ApiProblem.ERRORS, violations);
+        return problem;
+    }
+
+    private static ErrorCode defaultCodeFor(HttpStatusCode status) {
+        if (status.isSameCodeAs(HttpStatus.NOT_FOUND)) {
+            return ErrorCode.RESOURCE_NOT_FOUND;
+        }
+        return status.is4xxClientError() ? ErrorCode.INVALID_REQUEST : ErrorCode.INTERNAL_ERROR;
+    }
+}

@@ -1,0 +1,4 @@
+spring:
+  datasource:
+    # A unique database per application context, so test classes never share data.
+    url: jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000
