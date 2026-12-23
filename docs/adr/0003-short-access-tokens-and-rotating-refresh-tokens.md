@@ -15,5 +15,6 @@ A JWT is valid until it expires; the server cannot take it back. Long-lived toke
 ## Consequences
 
 - A changed role takes effect after 15 minutes at the latest.
+- Every refresh starts a new period of 7 days, so an active user never has to log in again. A limit for the whole session would need the time of the login in every refresh token.
 - Tokens are signed with a shared secret (HS256), which is enough while the same application issues and verifies them. Separate services would need RS256, so that they can verify tokens without being able to create them.
 - Without `JWT_SECRET`, every start uses a new random secret. The PostgreSQL profile does not start without one.

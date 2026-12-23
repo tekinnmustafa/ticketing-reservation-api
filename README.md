@@ -14,7 +14,9 @@ All you need is Java 21 or newer. Maven is downloaded by the wrapper, and the da
 
 On Windows, use `mvnw.cmd`. Then open <http://localhost:8080/swagger-ui.html>. Ctrl+C stops the application, and its data is gone.
 
-If another program uses port 8080, choose a different one. Do not wait for an error message: depending on the system, both programs start, and requests to `localhost` may reach the wrong one.
+The application only accepts connections from your own computer, because everybody can read the passwords below.
+
+If another program uses port 8080, choose a different one. There is not always an error message: on macOS, for example, both programs may start, and requests to `localhost` then reach the other one.
 
 ```bash
 SERVER_PORT=8081 ./mvnw spring-boot:run
@@ -205,6 +207,9 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 |---|---|
 | Who confirms or cancels? | The customer who reserved, or an ADMIN |
 | Confirming or cancelling twice? | 200 with the same result; confirming a cancelled reservation is a 409 |
+| Confirming after the 15 minutes? | 409, even if the job that releases the seats has not run yet |
+| Confirming or cancelling after the event has started? | Possible; only new reservations and changes to the event end with its start |
+| Moving an event that has sold seats? | Possible until it starts, because events do get postponed. The audit log shows who did it |
 | Can somebody register as ADMIN? | No, only as CUSTOMER or ORGANIZER |
 | Two organizers edit the same event? | `PUT` requires the `version` last read; an outdated one is a 409 |
 | "CRUD", but no endpoint to read or delete one event? | Added `GET` and `DELETE /api/events/{id}`; only drafts can be deleted |
@@ -216,7 +221,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 ./mvnw verify
 ```
 
-Runs 337 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+Runs 345 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
 
 - **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity. Each of these tests was checked by removing the protection and watching it fail.
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.
@@ -238,6 +243,7 @@ Other platforms are `darwin-arm64v8` (the default), `darwin-amd64` and `windows-
 | `JWT_SECRET` | At least 32 bytes | random at every start; required with `postgres` |
 | `SEED_DEMO_USERS` | Demo users with the `postgres` profile | `false` |
 | `SERVER_PORT` | HTTP port | `8080` |
+| `SERVER_ADDRESS` | Address to listen on; `0.0.0.0` accepts connections from other computers | `127.0.0.1`, in the Docker image `0.0.0.0` |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | `native` behind a trusted proxy | off |
 
 Lifetimes and rate limits are in [application.yml](src/main/resources/application.yml) under `app`. By default 10 authentication requests per minute and address, and 60 reservations per minute and user, are allowed.
@@ -250,6 +256,8 @@ Lifetimes and rate limits are in [application.yml](src/main/resources/applicatio
 
 ## Known limits
 
-- The public search ignores case, but not Turkish letters: `istanbul` does not find `İstanbul`.
+- The public search ignores case, but for Turkish letters that depends on the database. `istanbul` finds `İstanbul` with PostgreSQL in Docker, but not with H2; `ışık` finds `Işık` with H2, but not with PostgreSQL.
+- Customers are not notified when an event is moved.
+- A session has no overall limit: whoever refreshes at least every 7 days stays logged in.
 - Several instances need shared rate limits and a common `JWT_SECRET`.
 - Metrics are only exposed as JSON. For Prometheus, its registry would be added and Actuator moved to an internal port.

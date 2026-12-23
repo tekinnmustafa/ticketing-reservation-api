@@ -6,11 +6,11 @@ The case leaves open whether a `PENDING` reservation occupies seats. If it does 
 
 ## Decision
 
-`PENDING` occupies seats, and a scheduled job cancels reservations that were not confirmed within 15 minutes.
+`PENDING` occupies seats for 15 minutes. After that, a reservation can no longer be confirmed, and a scheduled job cancels it.
 
-Seats stay occupied until the job has really changed the status. Leaving overdue reservations out of the count would be simpler, but then a reservation could be confirmed at the same moment in which its seats are sold to somebody else.
+Seats stay occupied until the job has really changed the status. Leaving overdue reservations out of the count would be simpler, but then a confirmation that started in time could finish at the same moment in which its seats are sold to somebody else.
 
 ## Consequences
 
-- Seats may be released up to a minute late, because the job runs once a minute.
+- Seats may be released up to a minute late, because the job runs once a minute. Until then they can neither be confirmed nor sold.
 - Several instances can run the job at the same time: rows that another instance is working on are skipped (`SKIP LOCKED`).

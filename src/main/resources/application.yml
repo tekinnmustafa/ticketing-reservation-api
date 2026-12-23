@@ -1,6 +1,14 @@
+server:
+  # Only this computer: the demo users below have well-known passwords. The Dockerfile opens it up inside its container.
+  address: 127.0.0.1
+
 spring:
   application:
     name: ticketing-reservation-api
+  jackson:
+    deserialization:
+      # Otherwise 1.7 seats would silently become 1.
+      accept-float-as-int: false
   web:
     # Validation messages are always English, not in the language of the server or the caller.
     locale: en
@@ -40,6 +48,10 @@ springdoc:
   override-with-generic-response: false
 
 logging:
+  level:
+    # Logs the values that violate a unique constraint, such as emails. Expected violations are handled in the code,
+    # and unexpected ones are logged by GlobalExceptionHandler.
+    org.hibernate.orm.jdbc.error: "off"
   pattern:
     # Set by RequestLoggingFilter; empty in log lines that do not belong to a request.
     correlation: "[%X{requestId:-}] "

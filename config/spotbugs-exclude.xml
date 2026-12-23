@@ -26,7 +26,7 @@
 
     <!--
         Nothing logged here can contain a line break from outside: the servlet container rejects one in a request line,
-        SQL errors contain placeholders instead of values, and demo users come from our own configuration.
+        messages about locks contain no values, and demo users come from our own configuration.
     -->
     <Match>
         <Or>

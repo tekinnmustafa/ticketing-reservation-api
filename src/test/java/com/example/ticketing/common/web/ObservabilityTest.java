@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.ticketing.event.Event;
 import com.example.ticketing.reservation.CreateReservationRequest;
 import com.example.ticketing.reservation.ReservationService;
+import com.example.ticketing.support.Concurrently;
 import com.example.ticketing.support.IntegrationTest;
 import com.example.ticketing.support.TestEvents;
 import com.example.ticketing.support.TestUsers;
@@ -89,6 +90,20 @@ class ObservabilityTest {
         assertThat(output)
                 .containsPattern("\\[" + id + "].*GET /api/events/public -> 200 in \\d+ ms")
                 .doesNotContain("private-term");
+    }
+
+    /** The database names the values that violate a unique constraint, and Hibernate would log them. */
+    @Test
+    void simultaneousDuplicatesDoNotPutPersonalDataIntoTheLog(CapturedOutput output) throws Exception {
+        String key = "key-" + UUID.randomUUID();
+        String email = UUID.randomUUID() + "@example.com";
+
+        Concurrently.run(10, () -> reserve(key));
+        Concurrently.run(10, () -> mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\": \"%s\", \"password\": \"long-enough\"}".formatted(email))));
+
+        assertThat(output).contains("POST /api/auth/register -> 409").doesNotContain(key, email);
     }
 
     @ParameterizedTest

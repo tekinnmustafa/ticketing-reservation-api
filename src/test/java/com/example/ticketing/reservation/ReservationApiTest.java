@@ -144,6 +144,14 @@ class ReservationApiTest {
     }
 
     @Test
+    void rejectsFractionsInsteadOfRoundingThem() throws Exception {
+        reserve(event.getId(), "{\"seats\": 1.7}", customer)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        assertThat(reservations.occupiedSeats(event.getId())).isZero();
+    }
+
+    @Test
     void customersCannotTouchReservationsOfOthers() throws Exception {
         UUID id = idOf(reserve(event, 1, customer));
         TestUser stranger = testUsers.create(Role.CUSTOMER);
@@ -207,6 +215,21 @@ class ReservationApiTest {
     }
 
     @Test
+    void overdueReservationsCannotBeConfirmedEvenIfTheJobHasNotRunYet() throws Exception {
+        UUID overdue = saveReservation(Duration.ofMinutes(16), false);
+        UUID recent = saveReservation(Duration.ofMinutes(14), false);
+
+        change(overdue, "confirm", customer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_RESERVATION_STATE"));
+        change(recent, "confirm", customer).andExpect(status().isOk());
+
+        // Only the job releases the seats, so that they are never sold while somebody is still confirming
+        assertThat(statusOf(overdue)).isEqualTo(ReservationStatus.PENDING);
+        assertThat(reservations.occupiedSeats(event.getId())).isEqualTo(2);
+    }
+
+    @Test
     void expiresMoreReservationsThanFitIntoOneBatch() {
         for (int i = 0; i < 101; i++) {
             saveReservation(Duration.ofHours(1), false);
@@ -248,7 +271,7 @@ class ReservationApiTest {
         Reservation reservation =
                 new Reservation(event.getId(), customer.id(), 1, Instant.now().minus(age));
         if (confirmed) {
-            reservation.confirm();
+            reservation.confirm(reservation.getCreatedAt(), Duration.ofMinutes(15));
         }
         return reservations.save(reservation).getId();
     }

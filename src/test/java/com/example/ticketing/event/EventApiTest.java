@@ -149,6 +149,13 @@ class EventApiTest {
     }
 
     @Test
+    void rejectsAFractionAsCapacityInsteadOfRoundingIt() throws Exception {
+        send(post("/api/events"), organizer, body("Jazz", 987, null).replace("987", "987.9"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
     void rejectsEventsInThePast() throws Exception {
         send(post("/api/events"), organizer, """
                 {"title": "Old", "venue": "Hall", "startsAt": "2020-01-01T10:00:00Z",

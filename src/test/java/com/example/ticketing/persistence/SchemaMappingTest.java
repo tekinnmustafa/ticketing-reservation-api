@@ -90,7 +90,7 @@ class SchemaMappingTest {
         UUID userId = persistUser("customer@example.com");
         Event event = persistEvent(userId, 10);
         Reservation saved = entityManager.persistAndFlush(new Reservation(event.getId(), userId, 3, NOW));
-        saved.confirm();
+        saved.confirm(NOW, Duration.ofMinutes(15));
         entityManager.flush();
         entityManager.clear();
 

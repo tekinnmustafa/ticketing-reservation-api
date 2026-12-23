@@ -3,6 +3,7 @@ package com.example.ticketing.reservation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
+import static org.awaitility.Awaitility.await;
 
 import com.example.ticketing.common.error.ConflictException;
 import com.example.ticketing.common.error.ErrorCode;
@@ -24,8 +25,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
+import org.junit.jupiter.api.RepetitionInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +50,9 @@ class ReservationConcurrencyTest {
 
     @Autowired
     private ReservationRepository reservations;
+
+    @Autowired
+    private ReservationProperties properties;
 
     @Autowired
     private EventService eventService;
@@ -125,17 +131,44 @@ class ReservationConcurrencyTest {
         assertAllFailuresAre(ErrorCode.INVALID_RESERVATION_STATE, outcomes);
     }
 
+    /** Both happen at the end of the 15 minutes. With every repetition, a quarter of a millisecond more is left. */
     @RepeatedTest(20)
-    void anOverdueReservationIsEitherConfirmedOrExpired() throws InterruptedException {
-        UUID id = savePending(Duration.ofHours(1));
+    void aReservationIsEitherConfirmedInTimeOrExpired(RepetitionInfo repetition) throws InterruptedException {
+        Duration left = Duration.ofMillis(repetition.getCurrentRepetition()).dividedBy(4);
+        UUID id = savePending(properties.pendingTtl().minus(left));
 
         List<Outcome<Object>> outcomes = Concurrently.run(List.of(
                 () -> reservationService.confirm(id, customer), () -> reservationService.expireOverdueBatch()));
+        reservationService.expireOverdueBatch();
 
         assertThat(outcomes.get(1).succeeded()).isTrue();
         assertThat(statusOf(id))
                 .isEqualTo(outcomes.get(0).succeeded() ? ReservationStatus.CONFIRMED : ReservationStatus.CANCELLED);
         assertAllFailuresAre(ErrorCode.INVALID_RESERVATION_STATE, outcomes);
+    }
+
+    /** Waiting for the lock can take seconds, so the time must not be read before. */
+    @Test
+    void anEventThatStartsWhileAReservationWaitsForItsLockCannotBeReserved() throws InterruptedException {
+        Event event = testEvents.startingIn(Duration.ofMillis(500), organizer, 10);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        CountDownLatch locked = new CountDownLatch(1);
+
+        List<Outcome<Object>> outcomes = Concurrently.run(List.of(
+                () -> transaction.execute(status -> {
+                    events.findByIdForUpdate(event.getId());
+                    locked.countDown();
+                    await().until(() -> event.hasStarted(Instant.now()));
+                    return null;
+                }),
+                () -> {
+                    locked.await();
+                    return reserve(event, 1);
+                }));
+
+        assertThat(outcomes.get(0).succeeded()).isTrue();
+        assertThat(outcomes.get(1).succeeded()).isFalse();
+        assertAllFailuresAre(ErrorCode.EVENT_ALREADY_STARTED, outcomes);
     }
 
     /** With REPEATABLE_READ the seats would be counted as they were before the lock was granted. */

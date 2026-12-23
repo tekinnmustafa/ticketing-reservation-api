@@ -26,7 +26,11 @@ public class TestEvents {
     }
 
     public Event alreadyStarted(TestUser owner, int capacity) {
-        return savePublished(startingAt(Instant.now().minusSeconds(1), owner, capacity));
+        return startingIn(Duration.ofSeconds(-1), owner, capacity);
+    }
+
+    public Event startingIn(Duration delay, TestUser owner, int capacity) {
+        return savePublished(startingAt(Instant.now().plus(delay), owner, capacity));
     }
 
     private Event savePublished(Event event) {

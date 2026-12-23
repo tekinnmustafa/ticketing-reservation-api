@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -53,12 +54,17 @@ public class Reservation {
     /**
      * Confirms the reservation. Confirming twice is a harmless no-op, so clients can retry safely.
      *
+     * @param pendingTtl how long after its creation a reservation can be confirmed
      * @return whether the status changed
      */
-    public boolean confirm() {
+    public boolean confirm(Instant now, Duration pendingTtl) {
         if (status == ReservationStatus.CANCELLED) {
             throw new ConflictException(
                     ErrorCode.INVALID_RESERVATION_STATE, "A cancelled reservation cannot be confirmed");
+        }
+        if (status == ReservationStatus.PENDING && !now.isBefore(createdAt.plus(pendingTtl))) {
+            throw new ConflictException(
+                    ErrorCode.INVALID_RESERVATION_STATE, "The reservation was not confirmed in time");
         }
         return changeStatusTo(ReservationStatus.CONFIRMED);
     }

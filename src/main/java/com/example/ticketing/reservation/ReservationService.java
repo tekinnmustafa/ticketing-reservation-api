@@ -56,8 +56,9 @@ public class ReservationService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReservationResponse reserve(UUID eventId, CreateReservationRequest request, CurrentUser user) {
-        Instant now = clock.instant();
         Event event = events.findByIdForUpdate(eventId).orElseThrow(() -> new NotFoundException("Event not found"));
+        // Not before: the event may have started while this transaction waited for the lock
+        Instant now = clock.instant();
         event.requireBookable(now);
         event.requireFreeSeats(reservations.occupiedSeats(eventId), request.seats());
 
@@ -69,7 +70,7 @@ public class ReservationService {
     @Transactional
     public ReservationResponse confirm(UUID reservationId, CurrentUser user) {
         Reservation reservation = lockAccessibleReservation(reservationId, user);
-        if (reservation.confirm()) {
+        if (reservation.confirm(clock.instant(), properties.pendingTtl())) {
             recordAction(user.id(), ReservationAction.CONFIRMED, reservation);
         }
         return ReservationResponse.from(reservation);
@@ -86,8 +87,8 @@ public class ReservationService {
 
     /**
      * Cancels one batch of reservations that were not confirmed in time. Their seats stay occupied until this has
-     * happened. Ignoring overdue reservations when counting seats would be simpler, but then one could still be
-     * confirmed at the same moment in which its seats are sold to somebody else.
+     * happened. Ignoring overdue reservations when counting seats would be simpler, but then a confirmation that started
+     * in time could finish at the same moment in which its seats are sold to somebody else.
      *
      * @return whether there may be more overdue reservations
      */

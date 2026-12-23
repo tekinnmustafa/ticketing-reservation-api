@@ -5,14 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.example.ticketing.common.error.ConflictException;
 import com.example.ticketing.common.error.ErrorCode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class ReservationTest {
 
-    private final Reservation reservation =
-            new Reservation(UUID.randomUUID(), UUID.randomUUID(), 2, Instant.parse("2030-01-01T00:00:00Z"));
+    private static final Instant CREATED_AT = Instant.parse("2030-01-01T00:00:00Z");
+    private static final Duration TTL = Duration.ofMinutes(15);
+
+    private final Reservation reservation = new Reservation(UUID.randomUUID(), UUID.randomUUID(), 2, CREATED_AT);
 
     @Test
     void startsAsPending() {
@@ -21,8 +24,8 @@ class ReservationTest {
 
     @Test
     void confirmingTwiceChangesTheStatusOnlyOnce() {
-        assertThat(reservation.confirm()).isTrue();
-        assertThat(reservation.confirm()).isFalse();
+        assertThat(reservation.confirm(CREATED_AT, TTL)).isTrue();
+        assertThat(reservation.confirm(CREATED_AT, TTL)).isFalse();
         assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
     }
 
@@ -35,7 +38,7 @@ class ReservationTest {
 
     @Test
     void confirmedReservationCanBeCancelled() {
-        reservation.confirm();
+        reservation.confirm(CREATED_AT, TTL);
 
         assertThat(reservation.cancel()).isTrue();
         assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
@@ -46,8 +49,25 @@ class ReservationTest {
         reservation.cancel();
 
         assertThatExceptionOfType(ConflictException.class)
-                .isThrownBy(reservation::confirm)
+                .isThrownBy(() -> reservation.confirm(CREATED_AT, TTL))
                 .returns(ErrorCode.INVALID_RESERVATION_STATE, ConflictException::getCode);
         assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+    }
+
+    @Test
+    void canBeConfirmedUntilTheTimeIsUp() {
+        Instant deadline = CREATED_AT.plus(TTL);
+
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> reservation.confirm(deadline, TTL))
+                .returns(ErrorCode.INVALID_RESERVATION_STATE, ConflictException::getCode);
+        assertThat(reservation.confirm(deadline.minusNanos(1), TTL)).isTrue();
+    }
+
+    @Test
+    void repeatingAConfirmationWorksAtAnyTime() {
+        reservation.confirm(CREATED_AT, TTL);
+
+        assertThat(reservation.confirm(CREATED_AT.plus(Duration.ofDays(30)), TTL)).isFalse();
     }
 }
