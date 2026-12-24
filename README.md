@@ -147,11 +147,12 @@ SPRING_DATASOURCE_URL='jdbc:h2:file:./target/db/ticketing;AUTO_SERVER=TRUE;MODE=
   ./mvnw spring-boot:run -Dspring-boot.run.jvmArguments=-Dh2.bindAddress=127.0.0.1
 ```
 
-Repeat the steps above, then open the tables in the browser from a second terminal, also in the project directory. The H2 console is part of the database driver that Maven has already downloaded:
+Repeat the steps above, then open the tables in the browser from a second terminal, also in the project directory. The H2 console is part of the database driver that Maven has already downloaded. It needs the same settings as the application, because whichever of the two opens the file first decides them for both:
 
 ```bash
 java -Dh2.bindAddress=127.0.0.1 -Djava.awt.headless=true -cp ~/.m2/repository/com/h2database/h2/2.5.252/h2-2.5.252.jar \
-  org.h2.tools.Console -url 'jdbc:h2:file:./target/db/ticketing;AUTO_SERVER=TRUE;IFEXISTS=TRUE' -user sa
+  org.h2.tools.Console -user sa \
+  -url 'jdbc:h2:file:./target/db/ticketing;AUTO_SERVER=TRUE;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;LOCK_TIMEOUT=10000;IFEXISTS=TRUE'
 ```
 
 This query shows that no event is oversold:
