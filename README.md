@@ -168,7 +168,7 @@ Ctrl+C closes the console. The data survives a restart, and `./mvnw clean` remov
 
 1. `POST /api/auth/login` returns an access token (15 minutes) and a refresh token (7 days).
 2. The access token is sent with every request: `Authorization: Bearer <token>`.
-3. When it has expired, `POST /api/auth/refresh` exchanges the refresh token for two new tokens. Every refresh token works once; using one again ends the session.
+3. When it has expired, `POST /api/auth/refresh` exchanges the refresh token for two new tokens. Every refresh token works once; using one again ends the session. Refreshing does not extend the session: 7 days after the login, the user has to log in again.
 
 A sample access token:
 
@@ -252,7 +252,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 ./mvnw verify
 ```
 
-Runs 377 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+Runs 386 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
 
 - **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit. Each of these tests was checked by removing the protection and watching it fail.
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.
@@ -293,6 +293,6 @@ Lifetimes and rate limits are in [application.yml](src/main/resources/applicatio
 - Email addresses are not verified, and registering reveals whether an address already has an account. Somebody with several accounts can also get around the seat limit per customer. A public deployment would need confirmation emails.
 - Unknown fields in a request are ignored, so a misspelled `maxSeatPerCustomer` creates an event without a limit. Rejecting them would also reject an event that is changed and sent back the way `GET` returned it.
 - Customers are not notified when an event is moved.
-- A session has no overall limit: whoever refreshes at least every 7 days stays logged in.
+- When a session ends, its last access token still works for up to 15 minutes.
 - Several instances need shared rate limits and a common `JWT_SECRET`.
 - Metrics are only exposed as JSON. For Prometheus, its registry would be added and Actuator moved to an internal port.

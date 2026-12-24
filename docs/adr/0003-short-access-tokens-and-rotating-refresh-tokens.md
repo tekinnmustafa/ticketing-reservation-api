@@ -8,6 +8,7 @@ A JWT is valid until it expires; the server cannot take it back. Long-lived toke
 
 - Access tokens live for 15 minutes and carry the roles, so requests are authorized without a database query.
 - Refresh tokens live for 7 days, and their state is stored in the database. Each works once and is replaced by a new one.
+- The new token expires when the old one would have. A session therefore ends 7 days after the login, however often it is refreshed.
 - If a used refresh token appears again, it was probably stolen. The whole session is revoked, for the thief and for the user.
 - Both are JWTs with a `token_type` claim. A refresh token is not accepted as a bearer token.
 - Verification is left to Spring Security instead of a filter of our own.
@@ -15,6 +16,7 @@ A JWT is valid until it expires; the server cannot take it back. Long-lived toke
 ## Consequences
 
 - A changed role takes effect after 15 minutes at the latest.
-- Every refresh starts a new period of 7 days, so an active user never has to log in again. A limit for the whole session would need the time of the login in every refresh token.
+- Active users also have to log in once a week. In return, a stolen refresh token cannot keep a session alive forever. If that is too often, `refresh-token-ttl` can be raised; a short limit for inactive users next to a long one for the session would need a second date in every refresh token.
+- The last access token can outlive the session by up to 15 minutes, just as it outlives a revoked one.
 - Tokens are signed with a shared secret (HS256), which is enough while the same application issues and verifies them. Separate services would need RS256, so that they can verify tokens without being able to create them.
 - Without `JWT_SECRET`, every start uses a new random secret. The PostgreSQL profile does not start without one.

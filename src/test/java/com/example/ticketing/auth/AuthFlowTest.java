@@ -40,6 +40,9 @@ class AuthFlowTest {
     @Autowired
     private AuditLogRepository auditLogs;
 
+    @Autowired
+    private RefreshTokenRepository refreshTokens;
+
     private final String email = "user-" + UUID.randomUUID() + "@example.com";
 
     @Test
@@ -181,6 +184,19 @@ class AuthFlowTest {
 
         assertThat(second).isNotEqualTo(first);
         refresh(second).andExpect(status().isOk());
+    }
+
+    /** AuthServiceTest checks the dates; this test checks that the end of the session survives in the database. */
+    @Test
+    void aSessionKeepsItsEndWhenItIsRefreshed() throws Exception {
+        refresh(registerAndGetRefreshToken()).andExpect(status().isOk());
+
+        UUID userId = storedUser().getId();
+        List<RefreshToken> tokens = refreshTokens.findAll().stream()
+                .filter(token -> userId.equals(token.getUserId()))
+                .toList();
+        assertThat(tokens).hasSize(2);
+        assertThat(tokens.get(1).getExpiresAt()).isEqualTo(tokens.get(0).getExpiresAt());
     }
 
     @Test

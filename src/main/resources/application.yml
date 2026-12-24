@@ -64,6 +64,7 @@ app:
       # all users, and their tokens become invalid with them.
       secret: ${JWT_SECRET:${random.uuid}${random.uuid}}
       access-token-ttl: 15m
+      # Counted from the login: refreshing replaces the token but does not extend the session.
       refresh-token-ttl: 7d
   reservation:
     pending-ttl: 15m

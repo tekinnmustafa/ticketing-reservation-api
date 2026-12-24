@@ -25,9 +25,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -112,6 +114,45 @@ class AuthServiceTest {
     }
 
     @Test
+    void aSessionStartsWithTheLogin() {
+        User user = new User("ada@example.com", "real-hash", Set.of(Role.CUSTOMER), NOW);
+        when(users.findByEmail("ada@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("right", "real-hash")).thenReturn(true);
+
+        authService.login(new LoginRequest("ada@example.com", "right"));
+
+        assertThat(savedRefreshToken().getExpiresAt()).isEqualTo(NOW.plus(Duration.ofDays(7)));
+    }
+
+    @Test
+    void refreshingDoesNotExtendTheSession() {
+        Instant endOfSession = NOW.plus(Duration.ofDays(3));
+        RefreshToken current = presentRefreshToken(endOfSession);
+        User user = new User("ada@example.com", "hash", Set.of(Role.CUSTOMER), NOW);
+        when(refreshTokens.revokeIfActive(any(), eq(NOW))).thenReturn(1);
+        when(users.findById(current.getUserId())).thenReturn(Optional.of(user));
+
+        authService.refresh(new RefreshRequest("raw"));
+
+        assertThat(savedRefreshToken())
+                .returns(current.getFamilyId(), RefreshToken::getFamilyId)
+                .returns(endOfSession, RefreshToken::getExpiresAt);
+    }
+
+    /** The token was still valid when it was decoded, but the session has ended a moment later. */
+    @Test
+    void nothingIsIssuedOnceTheSessionIsOver() {
+        presentRefreshToken(NOW);
+
+        assertThatExceptionOfType(UnauthorizedException.class)
+                .isThrownBy(() -> authService.refresh(new RefreshRequest("raw")))
+                .returns(ErrorCode.INVALID_REFRESH_TOKEN, UnauthorizedException::getCode);
+
+        verify(refreshTokens, never()).save(any());
+        verify(audit, never()).log(any(), eq(AuditAction.REFRESH_TOKEN_REUSED), any(), any());
+    }
+
+    @Test
     void reportsAConflictIfAnotherRequestRegistersTheEmailFirst() {
         when(users.existsByEmail("ada@example.com")).thenReturn(false);
         when(users.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_users_email"));
@@ -122,5 +163,20 @@ class AuthServiceTest {
                 .returns(ErrorCode.EMAIL_ALREADY_REGISTERED, ConflictException::getCode);
 
         verify(audit, never()).log(any(), eq(AuditAction.USER_REGISTERED), any(), any());
+    }
+
+    private RefreshToken presentRefreshToken(Instant endOfSession) {
+        UUID id = UUID.randomUUID();
+        RefreshToken token =
+                new RefreshToken(UUID.randomUUID(), UUID.randomUUID(), NOW.minusSeconds(60), endOfSession);
+        when(tokenService.readRefreshTokenId("raw")).thenReturn(id);
+        when(refreshTokens.findById(id)).thenReturn(Optional.of(token));
+        return token;
+    }
+
+    private RefreshToken savedRefreshToken() {
+        ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokens).save(saved.capture());
+        return saved.getValue();
     }
 }

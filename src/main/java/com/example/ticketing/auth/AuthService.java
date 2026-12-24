@@ -90,13 +90,15 @@ public class AuthService {
         Instant now = clock.instant();
         user.recordLogin(now);
         audit.log(user.getId(), AuditAction.LOGIN_SUCCEEDED, AuditResourceType.USER, user.getId());
-        return issueTokens(user, UUID.randomUUID(), now);
+        return issueTokens(user, UUID.randomUUID(), now, now.plus(jwtProperties.refreshTokenTtl()));
     }
 
     /**
      * Exchanges a refresh token for a new token pair. Every refresh token works once. One that is presented again may
      * have been stolen, so the whole session is revoked. That revocation has to survive the exception, hence
      * {@code noRollbackFor}.
+     *
+     * <p>The new token expires when the old one would have, so a session ends a fixed time after the login.
      */
     @Transactional(noRollbackFor = UnauthorizedException.class)
     public TokenResponse refresh(RefreshRequest request) {
@@ -105,6 +107,9 @@ public class AuthService {
         UUID userId = token.getUserId();
         Instant now = clock.instant();
 
+        if (!now.isBefore(token.getExpiresAt())) {
+            throw TokenService.invalidRefreshToken(); // It expired after its signature and dates were checked
+        }
         if (refreshTokens.revokeIfActive(tokenId, now) == 0) {
             refreshTokens.revokeFamily(token.getFamilyId(), now);
             audit.log(userId, AuditAction.REFRESH_TOKEN_REUSED, AuditResourceType.USER, userId);
@@ -113,12 +118,12 @@ public class AuthService {
 
         User user = users.findById(userId).orElseThrow(TokenService::invalidRefreshToken);
         audit.log(userId, AuditAction.TOKEN_REFRESHED, AuditResourceType.USER, userId);
-        return issueTokens(user, token.getFamilyId(), now);
+        return issueTokens(user, token.getFamilyId(), now, token.getExpiresAt());
     }
 
-    private TokenResponse issueTokens(User user, UUID familyId, Instant now) {
-        RefreshToken refreshToken = refreshTokens.save(
-                new RefreshToken(user.getId(), familyId, now, now.plus(jwtProperties.refreshTokenTtl())));
+    private TokenResponse issueTokens(User user, UUID familyId, Instant now, Instant sessionEnd) {
+        RefreshToken refreshToken =
+                refreshTokens.save(new RefreshToken(user.getId(), familyId, now, sessionEnd));
         return new TokenResponse(
                 tokenService.createAccessToken(user, now),
                 tokenService.createRefreshToken(refreshToken),
