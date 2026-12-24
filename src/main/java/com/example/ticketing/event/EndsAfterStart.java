@@ -1,5 +1,6 @@
 package com.example.ticketing.event;
 
+import com.example.ticketing.common.validation.Violations;
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
@@ -30,11 +31,7 @@ import java.lang.annotation.Target;
             if (period.endsAt().isAfter(period.startsAt())) {
                 return true;
             }
-            // Report the problem on the field instead of on the whole object
-            context.disableDefaultConstraintViolation();
-            context.buildConstraintViolationWithTemplate(context.getDefaultConstraintMessageTemplate())
-                    .addPropertyNode("endsAt")
-                    .addConstraintViolation();
+            Violations.reportOn("endsAt", context);
             return false;
         }
     }

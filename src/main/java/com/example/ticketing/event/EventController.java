@@ -9,9 +9,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
 import java.net.URI;
-import java.time.Instant;
 import java.util.UUID;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
@@ -98,10 +96,7 @@ public class EventController {
     @SecurityRequirements
     @GetMapping("/public")
     public PageResponse<PublicEventResponse> searchPublished(
-            @RequestParam(required = false) Instant from,
-            @RequestParam(required = false) Instant to,
-            @RequestParam(required = false) @Size(max = 100) String q,
-            @ParameterObject @Valid PageQuery page) {
-        return eventService.searchPublished(from, to, q, page);
+            @ParameterObject @Valid EventSearch search, @ParameterObject @Valid PageQuery page) {
+        return eventService.searchPublished(search, page);
     }
 }

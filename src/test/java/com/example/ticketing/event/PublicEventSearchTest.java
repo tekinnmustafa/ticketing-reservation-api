@@ -100,15 +100,45 @@ class PublicEventSearchTest {
     }
 
     @Test
-    void rejectsAMalformedDate() throws Exception {
-        mvc.perform(search().param("from", "tomorrow"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    void acceptsTheSameStartAsBothLimits() throws Exception {
+        assertThat(titles(search().param("from", "2030-02-10T18:00:00Z").param("to", "2030-02-10T18:00:00Z")))
+                .containsExactly("Jazz 100% Live");
+    }
+
+    @Test
+    void acceptsEveryYearWithFourDigits() throws Exception {
+        assertThat(titles(search().param("from", "0000-01-01T00:00:00Z").param("to", "9999-12-31T23:59:59.999999Z")))
+                .hasSize(3);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "from, tomorrow",
+        "from, +10000-01-01T00:00:00Z",
+        "to,   -0001-12-31T23:59:59Z",
+        "q,    null\0character",
+    })
+    void rejectsUnusableValues(String parameter, String value) throws Exception {
+        assertRejected(parameter, search().param(parameter, value));
+    }
+
+    /** Otherwise the empty result would look as if there were no events. */
+    @Test
+    void rejectsLimitsInTheWrongOrder() throws Exception {
+        assertRejected("to", search().param("from", "2030-03-01T00:00:00Z").param("to", "2030-02-01T00:00:00Z"));
     }
 
     @Test
     void ignoresAnUnusableToken() throws Exception {
         mvc.perform(search().header("Authorization", "Bearer expired")).andExpect(status().isOk());
+    }
+
+    private void assertRejected(String field, MockHttpServletRequestBuilder request) throws Exception {
+        mvc.perform(request)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value(field));
     }
 
     private static MockHttpServletRequestBuilder search() {

@@ -9,7 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.ticketing.support.IntegrationTest;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
@@ -37,6 +40,18 @@ class TicketingApplicationTest {
         mvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    /** Headers are read as ISO-8859-1, where the second byte of a UTF-8 "ş" is a control character. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Idempotency-Key", "User-Agent", "X-Request-Id"})
+    void rejectsHeadersWithControlCharacters(String header) throws Exception {
+        String value = new String("ş".getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1);
+
+        mvc.perform(get("/api/events/public").header(header, value))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     @Test

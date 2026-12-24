@@ -252,7 +252,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 ./mvnw verify
 ```
 
-Runs 360 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+Runs 377 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
 
 - **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit. Each of these tests was checked by removing the protection and watching it fail.
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.
@@ -279,7 +279,7 @@ GitHub Actions runs both, and starts the Docker setup, on every push to `main` a
 | `SERVER_ADDRESS` | Address to listen on; `0.0.0.0` accepts connections from other computers | `127.0.0.1`, in the Docker image `0.0.0.0` |
 | `SERVER_FORWARD_HEADERS_STRATEGY` | `native` behind a trusted proxy | off |
 
-Lifetimes and rate limits are in [application.yml](src/main/resources/application.yml) under `app`. By default 10 authentication requests per minute and address, and 60 reservations per minute and user, are allowed.
+Lifetimes and rate limits are in [application.yml](src/main/resources/application.yml) under `app`. The application does not start with a lifetime below one second. By default 10 authentication requests per minute and address, and 60 reservations per minute and user, are allowed.
 
 ## Observability
 
@@ -291,6 +291,7 @@ Lifetimes and rate limits are in [application.yml](src/main/resources/applicatio
 
 - The public search ignores case, but for Turkish letters that depends on the database. `istanbul` finds `İstanbul` with PostgreSQL in Docker, but not with H2; `ışık` finds `Işık` with H2, but not with PostgreSQL.
 - Email addresses are not verified, and registering reveals whether an address already has an account. Somebody with several accounts can also get around the seat limit per customer. A public deployment would need confirmation emails.
+- Unknown fields in a request are ignored, so a misspelled `maxSeatPerCustomer` creates an event without a limit. Rejecting them would also reject an event that is changed and sent back the way `GET` returned it.
 - Customers are not notified when an event is moved.
 - A session has no overall limit: whoever refreshes at least every 7 days stays logged in.
 - Several instances need shared rate limits and a common `JWT_SECRET`.

@@ -197,6 +197,17 @@ class EventApiTest {
                         .value(containsInAnyOrder("title", "venue", "startsAt", "endsAt", "capacity")));
     }
 
+    /** H2 would store both, but PostgreSQL cannot. */
+    @Test
+    void rejectsValuesThatNotEveryDatabaseCanStore() throws Exception {
+        send(post("/api/events"), organizer, """
+                {"title": "a\\u0000b", "venue": "a\\u0000b", "capacity": 10,
+                 "startsAt": "+10000-01-01T18:00:00Z", "endsAt": "+10000-01-01T20:00:00Z"}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[*].field")
+                        .value(containsInAnyOrder("title", "venue", "startsAt", "endsAt")));
+    }
+
     @Test
     void rejectsAFractionAsCapacityInsteadOfRoundingIt() throws Exception {
         send(post("/api/events"), organizer, body("Jazz", 987, null).replace("987", "987.9"))

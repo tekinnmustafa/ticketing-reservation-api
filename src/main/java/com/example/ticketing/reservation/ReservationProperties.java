@@ -2,6 +2,7 @@ package com.example.ticketing.reservation;
 
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -11,4 +12,6 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties("app.reservation")
-public record ReservationProperties(@NotNull Duration pendingTtl, @NotNull Duration expiryCheckInterval) {}
+public record ReservationProperties(
+        @NotNull @DurationMin(seconds = 1) Duration pendingTtl,
+        @NotNull @DurationMin(seconds = 1) Duration expiryCheckInterval) {}

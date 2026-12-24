@@ -15,6 +15,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -63,6 +64,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleAccessDeniedException(AccessDeniedException exception) {
         return countedProblem(
                 HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "You are not allowed to perform this action");
+    }
+
+    /** The firewall of Spring Security checks a header when it is read, which can be as late as in a controller. */
+    @ExceptionHandler
+    ProblemDetail handleRequestRejected(RequestRejectedException exception) {
+        return countedProblem(
+                HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, "A header contains characters that are not allowed");
     }
 
     /**

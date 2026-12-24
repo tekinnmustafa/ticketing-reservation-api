@@ -98,6 +98,15 @@ class AuthFlowTest {
                 .andExpect(jsonPath("$.errors.length()").value(2));
     }
 
+    /** PostgreSQL cannot even search for such a text. */
+    @Test
+    void rejectsANullCharacterInTheEmailOfALogin() throws Exception {
+        send("/login", """
+                {"email": "a\\u0000b", "password": "%s"}""".formatted(PASSWORD))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("email"));
+    }
+
     @Test
     void validationMessagesDoNotDependOnTheLanguageOfTheCaller() throws Exception {
         mvc.perform(post("/api/auth/register")

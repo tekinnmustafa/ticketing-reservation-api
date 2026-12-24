@@ -9,7 +9,6 @@ import com.example.ticketing.common.security.CurrentUser;
 import com.example.ticketing.common.web.PageQuery;
 import com.example.ticketing.common.web.PageResponse;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
@@ -100,13 +99,12 @@ public class EventService {
         return PageResponse.of(events.findAll(filter, page.toPageable(BY_START)), EventResponse::from);
     }
 
-    /** Every parameter is optional; {@code from} and {@code to} refer to the start of the event, inclusively. */
-    public PageResponse<PublicEventResponse> searchPublished(Instant from, Instant to, String text, PageQuery page) {
+    public PageResponse<PublicEventResponse> searchPublished(EventSearch search, PageQuery page) {
         Specification<Event> filter = Specification.allOf(List.of(
                 EventSpecifications.isPublished(),
-                EventSpecifications.startsAtOrAfter(from),
-                EventSpecifications.startsAtOrBefore(to),
-                EventSpecifications.titleOrVenueContains(text)));
+                EventSpecifications.startsAtOrAfter(search.from()),
+                EventSpecifications.startsAtOrBefore(search.to()),
+                EventSpecifications.titleOrVenueContains(search.q())));
         return PageResponse.of(events.findAll(filter, page.toPageable(BY_START)), PublicEventResponse::from);
     }
 
