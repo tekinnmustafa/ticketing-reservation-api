@@ -15,8 +15,8 @@ public record UpdateEventRequest(
         @NotNull @Future Instant startsAt,
         @NotNull Instant endsAt,
         @NotNull @Positive Integer capacity,
-        @Schema(description = "Seats that one customer can occupy; leaving it out removes the limit")
+        @Schema(description = "Seats that one customer can occupy, at most the capacity; no limit if left out")
                 @Positive
                 Integer maxSeatsPerCustomer,
         @NotNull Long version)
-        implements EventPeriod {}
+        implements EventPeriod, EventSeats {}

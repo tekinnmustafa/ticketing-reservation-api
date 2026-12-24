@@ -432,7 +432,8 @@ components:
         maxSeatsPerCustomer:
           type: integer
           format: int32
-          description: Seats that one customer can occupy; no limit if left out
+          description: "Seats that one customer can occupy, at most the capacity;\
+            \ no limit if left out"
           exclusiveMinimum: 0
         startsAt:
           type: string
@@ -686,8 +687,8 @@ components:
         maxSeatsPerCustomer:
           type: integer
           format: int32
-          description: Seats that one customer can occupy; leaving it out removes
-            the limit
+          description: "Seats that one customer can occupy, at most the capacity;\
+            \ no limit if left out"
           exclusiveMinimum: 0
         startsAt:
           type: string

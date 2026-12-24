@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -108,11 +109,10 @@ class EventApiTest {
 
     @Test
     void theLimitPerCustomerIsOptional() throws Exception {
-        String withLimit = body("Concert", 100, 0L).replace("}", ", \"maxSeatsPerCustomer\": 4}");
         String id = createEvent(organizer, "Concert");
         send(get("/api/events/" + id), organizer).andExpect(jsonPath("$.maxSeatsPerCustomer").doesNotExist());
 
-        send(put("/api/events/" + id), organizer, withLimit)
+        send(put("/api/events/" + id), organizer, withLimit(4, body("Concert", 100, 0L)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.maxSeatsPerCustomer").value(4));
         // PUT replaces the whole event
@@ -120,16 +120,35 @@ class EventApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.maxSeatsPerCustomer").doesNotExist());
 
-        send(post("/api/events"), organizer, withLimit.replace(": 4}", ": 0}"))
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 101})
+    void theLimitPerCustomerLiesBetweenOneAndTheCapacity(int limit) throws Exception {
+        send(post("/api/events"), organizer, withLimit(limit, body("Concert", 100, null)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("maxSeatsPerCustomer"));
+    }
+
+    @Test
+    void theCapacityCannotDropBelowTheLimitPerCustomer() throws Exception {
+        String created = content(send(post("/api/events"), organizer, withLimit(100, body("Concert", 100, null)))
+                .andExpect(status().isCreated()));
+        String id = JsonPath.read(created, "$.id");
+
+        send(put("/api/events/" + id), organizer, withLimit(100, body("Concert", 99, 0L)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("maxSeatsPerCustomer"));
+        send(put("/api/events/" + id), organizer, withLimit(99, body("Concert", 99, 0L)))
+                .andExpect(status().isOk());
     }
 
     @Test
     void customersSeeTheLimitBeforeTheyReserve() throws Exception {
         String title = "Limited " + UUID.randomUUID();
-        String withLimit = body(title, 100, null).replace("}", ", \"maxSeatsPerCustomer\": 4}");
-        String id = read(send(post("/api/events"), organizer, withLimit).andExpect(status().isCreated()), "$.id");
+        String event = withLimit(4, body(title, 100, null));
+        String id = read(send(post("/api/events"), organizer, event).andExpect(status().isCreated()), "$.id");
         send(post("/api/events/" + id + "/publish"), organizer).andExpect(status().isOk());
 
         send(get("/api/events/public").param("q", title), null)
@@ -343,6 +362,10 @@ class EventApiTest {
                 {"title": "%s", "venue": "Main Hall", "startsAt": "%s", "endsAt": "%s",
                  "capacity": %d, "version": %d}"""
                 .formatted(title, STARTS_AT, STARTS_AT.plus(Duration.ofHours(2)), capacity, version);
+    }
+
+    private static String withLimit(int maxSeatsPerCustomer, String body) {
+        return body.replace("}", ", \"maxSeatsPerCustomer\": %d}".formatted(maxSeatsPerCustomer));
     }
 
     private static String read(ResultActions response, String path) throws Exception {

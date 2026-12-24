@@ -14,7 +14,7 @@ public record CreateEventRequest(
         @NotNull @Future Instant startsAt,
         @NotNull Instant endsAt,
         @NotNull @Positive Integer capacity,
-        @Schema(description = "Seats that one customer can occupy; no limit if left out")
+        @Schema(description = "Seats that one customer can occupy, at most the capacity; no limit if left out")
                 @Positive
                 Integer maxSeatsPerCustomer)
-        implements EventPeriod {}
+        implements EventPeriod, EventSeats {}
