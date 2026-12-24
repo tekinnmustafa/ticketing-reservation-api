@@ -39,13 +39,15 @@ public class EventService {
 
     @Transactional
     public EventResponse create(CreateEventRequest request, CurrentUser user) {
-        Event event = events.save(new Event(
+        Event event = new Event(
                 user.id(),
                 request.title(),
                 request.venue(),
                 request.startsAt(),
                 request.endsAt(),
-                request.capacity()));
+                request.capacity());
+        event.limitSeatsPerCustomer(request.maxSeatsPerCustomer());
+        events.save(event);
         recordAction(user, AuditAction.EVENT_CREATED, event);
         return EventResponse.from(event);
     }
@@ -57,6 +59,7 @@ public class EventService {
         event.requireVersion(request.version());
         event.update(request.title(), request.venue(), request.startsAt(), request.endsAt(), clock.instant());
         event.changeCapacity(request.capacity(), seatOccupancy.occupiedSeats(eventId));
+        event.limitSeatsPerCustomer(request.maxSeatsPerCustomer());
         recordAction(user, AuditAction.EVENT_UPDATED, event);
         return flushAndMap(event);
     }

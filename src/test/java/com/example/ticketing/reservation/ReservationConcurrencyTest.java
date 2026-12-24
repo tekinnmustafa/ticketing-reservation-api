@@ -100,6 +100,17 @@ class ReservationConcurrencyTest {
         assertThat(reservations.occupiedSeats(event.getId())).isEqualTo(9);
     }
 
+    @RepeatedTest(5)
+    void simultaneousRequestsOfOneCustomerDoNotExceedTheLimit() throws InterruptedException {
+        Event event = testEvents.publishedWithLimit(organizer, 100, 4);
+
+        List<Outcome<ReservationResponse>> outcomes = Concurrently.run(20, () -> reserve(event, 1));
+
+        assertThat(outcomes).filteredOn(Outcome::succeeded).hasSize(4);
+        assertAllFailuresAre(ErrorCode.CUSTOMER_SEAT_LIMIT_EXCEEDED, outcomes);
+        assertThat(reservations.occupiedSeats(event.getId())).isEqualTo(4);
+    }
+
     @RepeatedTest(10)
     void reducingTheCapacityWhileSeatsAreSoldDoesNotOversell() throws InterruptedException {
         Event event = testEvents.published(organizer, 10);
@@ -194,6 +205,7 @@ class ReservationConcurrencyTest {
                 event.getStartsAt(),
                 event.getEndsAt(),
                 capacity,
+                null,
                 event.getVersion());
         return eventService.update(event.getId(), request, organizer.asCurrentUser());
     }

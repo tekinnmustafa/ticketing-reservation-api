@@ -2,6 +2,7 @@ package com.example.ticketing.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 
 import com.example.ticketing.common.error.ConflictException;
 import com.example.ticketing.common.error.ErrorCode;
@@ -95,6 +96,26 @@ class EventTest {
     void requestsForHugeNumbersOfSeatsDoNotOverflow() {
         assertThatExceptionOfType(ConflictException.class)
                 .isThrownBy(() -> event.requireFreeSeats(100, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void customersCanTakeSeatsUpToTheLimit() {
+        event.limitSeatsPerCustomer(4);
+
+        event.requireWithinCustomerLimit(3, 1);
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.requireWithinCustomerLimit(3, 2))
+                .returns(ErrorCode.CUSTOMER_SEAT_LIMIT_EXCEEDED, ConflictException::getCode);
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> event.requireWithinCustomerLimit(1, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void customersCanTakeAnyNumberOfSeatsWithoutALimit() {
+        event.limitSeatsPerCustomer(4);
+        event.limitSeatsPerCustomer(null);
+
+        assertThatNoException().isThrownBy(() -> event.requireWithinCustomerLimit(100, 100));
     }
 
     @Test

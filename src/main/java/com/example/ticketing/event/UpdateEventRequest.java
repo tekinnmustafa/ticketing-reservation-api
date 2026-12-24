@@ -1,5 +1,6 @@
 package com.example.ticketing.event;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -14,5 +15,8 @@ public record UpdateEventRequest(
         @NotNull @Future Instant startsAt,
         @NotNull Instant endsAt,
         @NotNull @Positive Integer capacity,
+        @Schema(description = "Seats that one customer can occupy; leaving it out removes the limit")
+                @Positive
+                Integer maxSeatsPerCustomer,
         @NotNull Long version)
         implements EventPeriod {}

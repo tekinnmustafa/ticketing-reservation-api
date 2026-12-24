@@ -36,9 +36,9 @@ class EventConcurrencyTest {
         Instant start = Instant.now().plus(Duration.ofDays(30));
         Instant end = start.plus(Duration.ofHours(2));
         EventResponse event = eventService.create(
-                new CreateEventRequest("Concert", "Main Hall", start, end, 100), organizer);
+                new CreateEventRequest("Concert", "Main Hall", start, end, 100, null), organizer);
         UpdateEventRequest update =
-                new UpdateEventRequest("Changed", "Main Hall", start, end, 100, event.version());
+                new UpdateEventRequest("Changed", "Main Hall", start, end, 100, null, event.version());
 
         List<Outcome<EventResponse>> outcomes =
                 Concurrently.run(THREADS, () -> eventService.update(event.id(), update, organizer));

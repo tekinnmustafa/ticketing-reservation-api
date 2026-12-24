@@ -38,6 +38,10 @@ public class Event {
     @Column(nullable = false)
     private int capacity;
 
+    /** Null means no limit. */
+    @Column
+    private Integer maxSeatsPerCustomer;
+
     @Column(nullable = false)
     private boolean published;
 
@@ -112,6 +116,29 @@ public class Event {
         }
     }
 
+    /** @param seatsOfCustomer the seats the customer already occupies at this event */
+    public void requireWithinCustomerLimit(long seatsOfCustomer, int requestedSeats) {
+        if (hasCustomerLimit() && seatsOfCustomer + requestedSeats > maxSeatsPerCustomer) {
+            throw new ConflictException(
+                    ErrorCode.CUSTOMER_SEAT_LIMIT_EXCEEDED,
+                    "At most %d seats per customer, you already have %d"
+                            .formatted(maxSeatsPerCustomer, seatsOfCustomer));
+        }
+    }
+
+    public boolean hasCustomerLimit() {
+        return maxSeatsPerCustomer != null;
+    }
+
+    /**
+     * Applies to new reservations only: whoever already has more seats keeps them.
+     *
+     * @param newLimit null for no limit
+     */
+    public void limitSeatsPerCustomer(Integer newLimit) {
+        this.maxSeatsPerCustomer = newLimit;
+    }
+
     /** Lowering the capacity below what is already taken would oversell the event just like an extra reservation. */
     public void changeCapacity(int newCapacity, long occupiedSeats) {
         if (newCapacity < occupiedSeats) {
@@ -152,6 +179,10 @@ public class Event {
 
     public int getCapacity() {
         return capacity;
+    }
+
+    public Integer getMaxSeatsPerCustomer() {
+        return maxSeatsPerCustomer;
     }
 
     public boolean isPublished() {

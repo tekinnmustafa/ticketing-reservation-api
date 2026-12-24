@@ -99,6 +99,37 @@ class ReservationApiTest {
     }
 
     @Test
+    void theLimitCountsAllSeatsOfOneCustomer() throws Exception {
+        Event limited = testEvents.publishedWithLimit(organizer, 10, 4);
+        UUID confirmed = idOf(reserve(limited, 3, customer));
+        change(confirmed, "confirm", customer).andExpect(status().isOk());
+
+        reserve(limited, 2, customer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CUSTOMER_SEAT_LIMIT_EXCEEDED"));
+        reserve(limited, 1, customer).andExpect(status().isCreated());
+        reserve(limited, 1, customer).andExpect(status().isConflict());
+
+        // Neither other customers nor other events are affected, and cancelled seats do not count
+        reserve(limited, 4, testUsers.create(Role.CUSTOMER)).andExpect(status().isCreated());
+        reserve(event, 5, customer).andExpect(status().isCreated());
+        change(confirmed, "cancel", customer).andExpect(status().isOk());
+        reserve(limited, 2, customer).andExpect(status().isCreated());
+    }
+
+    @Test
+    void loweringTheLimitOnlyAffectsNewReservations() throws Exception {
+        reserve(event, 3, customer).andExpect(status().isCreated());
+
+        updateEvent(10, 2).andExpect(status().isOk());
+
+        assertThat(reservations.occupiedSeats(event.getId())).isEqualTo(3);
+        reserve(event, 1, customer)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CUSTOMER_SEAT_LIMIT_EXCEEDED"));
+    }
+
+    @Test
     void confirmingAndCancellingCanBeRepeatedSafely() throws Exception {
         UUID id = idOf(reserve(event, 1, customer));
 
@@ -258,13 +289,22 @@ class ReservationApiTest {
     }
 
     private ResultActions updateCapacity(int capacity) throws Exception {
+        return updateEvent(capacity, null);
+    }
+
+    private ResultActions updateEvent(int capacity, Integer maxSeatsPerCustomer) throws Exception {
         return mvc.perform(put("/api/events/" + event.getId())
                 .header(AUTHORIZATION, organizer.bearerToken())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"title": "Concert", "venue": "Hall", "startsAt": "%s", "endsAt": "%s",
-                         "capacity": %d, "version": %d}"""
-                        .formatted(event.getStartsAt(), event.getEndsAt(), capacity, event.getVersion())));
+                         "capacity": %d, "maxSeatsPerCustomer": %d, "version": %d}"""
+                        .formatted(
+                                event.getStartsAt(),
+                                event.getEndsAt(),
+                                capacity,
+                                maxSeatsPerCustomer,
+                                event.getVersion())));
     }
 
     private UUID saveReservation(Duration age, boolean confirmed) {

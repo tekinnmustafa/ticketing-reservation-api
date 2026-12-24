@@ -60,6 +60,10 @@ public class ReservationService {
         // Not before: the event may have started while this transaction waited for the lock
         Instant now = clock.instant();
         event.requireBookable(now);
+        if (event.hasCustomerLimit()) {
+            event.requireWithinCustomerLimit(
+                    reservations.occupiedSeatsOfCustomer(eventId, user.id()), request.seats());
+        }
         event.requireFreeSeats(reservations.occupiedSeats(eventId), request.seats());
 
         Reservation reservation = reservations.save(new Reservation(eventId, user.id(), request.seats(), now));
@@ -87,8 +91,8 @@ public class ReservationService {
 
     /**
      * Cancels one batch of reservations that were not confirmed in time. Their seats stay occupied until this has
-     * happened. Ignoring overdue reservations when counting seats would be simpler, but then a confirmation that started
-     * in time could finish at the same moment in which its seats are sold to somebody else.
+     * happened. Ignoring overdue reservations when counting seats would be simpler, but then a confirmation that
+     * started in time could finish at the same moment in which its seats are sold to somebody else.
      *
      * @return whether there may be more overdue reservations
      */

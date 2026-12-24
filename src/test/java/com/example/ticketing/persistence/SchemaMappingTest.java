@@ -86,6 +86,14 @@ class SchemaMappingTest {
     }
 
     @Test
+    void rejectsALimitOfZeroSeatsPerCustomer() {
+        Event event = persistEvent(persistUser("organizer@example.com"), 10);
+        event.limitSeatsPerCustomer(0);
+
+        assertThatExceptionOfType(ConstraintViolationException.class).isThrownBy(entityManager::flush);
+    }
+
+    @Test
     void storesReservations() {
         UUID userId = persistUser("customer@example.com");
         Event event = persistEvent(userId, 10);

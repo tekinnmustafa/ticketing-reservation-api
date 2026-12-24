@@ -23,6 +23,12 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID>,
             where r.eventId = :eventId and r.status in (PENDING, CONFIRMED)""")
     long occupiedSeats(UUID eventId);
 
+    /** The part of {@link #occupiedSeats} that belongs to one customer. */
+    @Query("""
+            select coalesce(sum(r.seats), 0) from Reservation r
+            where r.eventId = :eventId and r.userId = :userId and r.status in (PENDING, CONFIRMED)""")
+    long occupiedSeatsOfCustomer(UUID eventId, UUID userId);
+
     /** Makes concurrent status changes of one reservation happen one after another. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Reservation r where r.id = :id")

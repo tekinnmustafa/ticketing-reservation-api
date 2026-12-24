@@ -429,6 +429,11 @@ components:
         endsAt:
           type: string
           format: date-time
+        maxSeatsPerCustomer:
+          type: integer
+          format: int32
+          description: Seats that one customer can occupy; no limit if left out
+          exclusiveMinimum: 0
         startsAt:
           type: string
           format: date-time
@@ -467,6 +472,10 @@ components:
         id:
           type: string
           format: uuid
+        maxSeatsPerCustomer:
+          type: integer
+          format: int32
+          description: Seats that one customer can occupy; absent if there is no limit
         ownerId:
           type: string
           format: uuid
@@ -552,6 +561,7 @@ components:
           - EVENT_NOT_PUBLISHED
           - CAPACITY_BELOW_OCCUPIED_SEATS
           - INSUFFICIENT_SEATS
+          - CUSTOMER_SEAT_LIMIT_EXCEEDED
           - VERSION_CONFLICT
           - INVALID_RESERVATION_STATE
           - IDEMPOTENCY_KEY_REUSED
@@ -588,6 +598,10 @@ components:
         id:
           type: string
           format: uuid
+        maxSeatsPerCustomer:
+          type: integer
+          format: int32
+          description: Seats that one customer can occupy; absent if there is no limit
         startsAt:
           type: string
           format: date-time
@@ -669,6 +683,12 @@ components:
         endsAt:
           type: string
           format: date-time
+        maxSeatsPerCustomer:
+          type: integer
+          format: int32
+          description: Seats that one customer can occupy; leaving it out removes
+            the limit
+          exclusiveMinimum: 0
         startsAt:
           type: string
           format: date-time

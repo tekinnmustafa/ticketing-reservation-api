@@ -25,6 +25,12 @@ public class TestEvents {
         return savePublished(startingAt(Instant.now().plus(Duration.ofDays(30)), owner, capacity));
     }
 
+    public Event publishedWithLimit(TestUser owner, int capacity, int maxSeatsPerCustomer) {
+        Event event = startingAt(Instant.now().plus(Duration.ofDays(30)), owner, capacity);
+        event.limitSeatsPerCustomer(maxSeatsPerCustomer);
+        return savePublished(event);
+    }
+
     public Event alreadyStarted(TestUser owner, int capacity) {
         return startingIn(Duration.ofSeconds(-1), owner, capacity);
     }

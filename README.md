@@ -214,6 +214,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 | Confirming after the 15 minutes? | 409, even if the job that releases the seats has not run yet |
 | Confirming or cancelling after the event has started? | Possible; only new reservations and changes to the event end with its start |
 | Moving an event that has sold seats? | Possible until it starts, because events do get postponed. The audit log shows who did it |
+| How many seats can one customer take? | As many as are free, unless the organizer sets the optional `maxSeatsPerCustomer`. Lowering it later only affects new reservations |
 | Can somebody register as ADMIN? | No, only as CUSTOMER or ORGANIZER |
 | Two organizers edit the same event? | `PUT` requires the `version` last read; an outdated one is a 409 |
 | "CRUD", but no endpoint to read or delete one event? | Added `GET` and `DELETE /api/events/{id}`; only drafts can be deleted |
@@ -225,9 +226,9 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 ./mvnw verify
 ```
 
-Runs 345 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+Runs 357 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
 
-- **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity. Each of these tests was checked by removing the protection and watching it fail.
+- **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit. Each of these tests was checked by removing the protection and watching it fail.
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.
 
 The same tests also run on a real PostgreSQL, without Docker. It is downloaded once:
@@ -263,6 +264,7 @@ Lifetimes and rate limits are in [application.yml](src/main/resources/applicatio
 ## Known limits
 
 - The public search ignores case, but for Turkish letters that depends on the database. `istanbul` finds `İstanbul` with PostgreSQL in Docker, but not with H2; `ışık` finds `Işık` with H2, but not with PostgreSQL.
+- Email addresses are not verified, and registering reveals whether an address already has an account. Somebody with several accounts can also get around the seat limit per customer. A public deployment would need confirmation emails.
 - Customers are not notified when an event is moved.
 - A session has no overall limit: whoever refreshes at least every 7 days stays logged in.
 - Several instances need shared rate limits and a common `JWT_SECRET`.

@@ -107,6 +107,36 @@ class EventApiTest {
     }
 
     @Test
+    void theLimitPerCustomerIsOptional() throws Exception {
+        String withLimit = body("Concert", 100, 0L).replace("}", ", \"maxSeatsPerCustomer\": 4}");
+        String id = createEvent(organizer, "Concert");
+        send(get("/api/events/" + id), organizer).andExpect(jsonPath("$.maxSeatsPerCustomer").doesNotExist());
+
+        send(put("/api/events/" + id), organizer, withLimit)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxSeatsPerCustomer").value(4));
+        // PUT replaces the whole event
+        send(put("/api/events/" + id), organizer, body("Concert", 100, 1L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxSeatsPerCustomer").doesNotExist());
+
+        send(post("/api/events"), organizer, withLimit.replace(": 4}", ": 0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("maxSeatsPerCustomer"));
+    }
+
+    @Test
+    void customersSeeTheLimitBeforeTheyReserve() throws Exception {
+        String title = "Limited " + UUID.randomUUID();
+        String withLimit = body(title, 100, null).replace("}", ", \"maxSeatsPerCustomer\": 4}");
+        String id = read(send(post("/api/events"), organizer, withLimit).andExpect(status().isCreated()), "$.id");
+        send(post("/api/events/" + id + "/publish"), organizer).andExpect(status().isOk());
+
+        send(get("/api/events/public").param("q", title), null)
+                .andExpect(jsonPath("$.items[0].maxSeatsPerCustomer").value(4));
+    }
+
+    @Test
     void deletesADraft() throws Exception {
         String id = createEvent(organizer, "Concert");
 
