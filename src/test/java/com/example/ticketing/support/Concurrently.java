@@ -1,11 +1,11 @@
 package com.example.ticketing.support;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
 /** Runs actions on separate threads that all start at the same moment. */
 public final class Concurrently {
 
-    private static final int TIMEOUT_SECONDS = 30;
+    private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
     private Concurrently() {}
 
@@ -32,10 +32,16 @@ public final class Concurrently {
 
     /** Runs each action on its own thread and returns the outcomes in the same order. */
     public static <T> List<Outcome<T>> run(List<Callable<T>> actions) throws InterruptedException {
+        return run(actions, TIMEOUT);
+    }
+
+    /** Fails instead of waiting forever if a thread gets stuck. */
+    static <T> List<Outcome<T>> run(List<Callable<T>> actions, Duration timeout) throws InterruptedException {
         CountDownLatch ready = new CountDownLatch(actions.size());
         CountDownLatch start = new CountDownLatch(1);
         List<Future<T>> futures = new ArrayList<>();
-        try (ExecutorService executor = Executors.newFixedThreadPool(actions.size())) {
+        ExecutorService executor = Executors.newFixedThreadPool(actions.size());
+        try {
             for (Callable<T> action : actions) {
                 futures.add(executor.submit(() -> {
                     ready.countDown();
@@ -43,23 +49,23 @@ public final class Concurrently {
                     return action.call();
                 }));
             }
-            if (!ready.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            if (!ready.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
                 throw new IllegalStateException("Threads did not start in time");
             }
             start.countDown();
+            executor.shutdown();
+            if (!executor.awaitTermination(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("Threads did not finish in time");
+            }
+            return futures.stream().map(Concurrently::outcomeOf).toList();
+        } finally {
+            executor.shutdownNow(); // Interrupts threads that are still waiting
         }
-        List<Outcome<T>> outcomes = new ArrayList<>();
-        for (Future<T> future : futures) {
-            outcomes.add(outcomeOf(future));
-        }
-        return outcomes;
     }
 
-    private static <T> Outcome<T> outcomeOf(Future<T> future) throws InterruptedException {
-        try {
-            return new Outcome<>(future.get(), null);
-        } catch (ExecutionException exception) {
-            return new Outcome<>(null, exception.getCause());
-        }
+    private static <T> Outcome<T> outcomeOf(Future<T> finished) {
+        return finished.state() == Future.State.SUCCESS
+                ? new Outcome<>(finished.resultNow(), null)
+                : new Outcome<>(null, finished.exceptionNow());
     }
 }

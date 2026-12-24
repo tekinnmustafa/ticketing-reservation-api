@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Findings that were checked and are not problems here. Everything else fails the build. -->
 <FindBugsFilter xmlns="https://github.com/spotbugs/filter/3.0.0">
-    <!-- Injected Spring beans are meant to be shared, so a defensive copy would be wrong. -->
+    <!--
+        Injected Spring beans are meant to be shared, so a defensive copy would be wrong. Entities, records and other
+        values are still checked.
+    -->
     <Match>
+        <Class name="~com\.example\.ticketing\..*(Controller|Service|Executor|Handler|Job)"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import com.example.ticketing.audit.AuditLogRepository;
 import com.example.ticketing.event.Event;
 import com.example.ticketing.reservation.Reservation;
 import com.example.ticketing.reservation.ReservationRepository;
@@ -54,6 +55,9 @@ class IdempotentReservationTest {
 
     @Autowired
     private IdempotencyKeyRepository keys;
+
+    @Autowired
+    private AuditLogRepository auditLogs;
 
     @Autowired
     private IdempotencyExecutor executor;
@@ -220,6 +224,9 @@ class IdempotentReservationTest {
                 .filteredOn(outcome -> "false".equals(outcome.result().getHeader(REPLAYED)))
                 .hasSize(1);
         assertThat(reservationsOfEvent()).hasSize(1);
+        assertThat(auditLogs.findAll())
+                .filteredOn(entry -> customer.id().equals(entry.getActorId()))
+                .hasSize(1);
     }
 
     private MockHttpServletResponse reserve(Event target, int seats, String idempotencyKey, TestUser user)
