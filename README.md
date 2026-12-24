@@ -138,6 +138,32 @@ done
 
 First `401`, then `429`. This is the last step because it also blocks your own logins for a while: the limit is 10 per minute and address, and one login comes back every 6 seconds.
 
+### Look into the database (optional)
+
+The in-memory database cannot be opened from outside. To see the tables, stop the application and start it with a database file instead:
+
+```bash
+SPRING_DATASOURCE_URL='jdbc:h2:file:./target/db/ticketing;AUTO_SERVER=TRUE;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;LOCK_TIMEOUT=10000' \
+  ./mvnw spring-boot:run -Dspring-boot.run.jvmArguments=-Dh2.bindAddress=127.0.0.1
+```
+
+Repeat the steps above, then open the tables in the browser from a second terminal, also in the project directory. The H2 console is part of the database driver that Maven has already downloaded:
+
+```bash
+java -Dh2.bindAddress=127.0.0.1 -Djava.awt.headless=true -cp ~/.m2/repository/com/h2database/h2/2.5.252/h2-2.5.252.jar \
+  org.h2.tools.Console -url 'jdbc:h2:file:./target/db/ticketing;AUTO_SERVER=TRUE;IFEXISTS=TRUE' -user sa
+```
+
+This query shows that no event is oversold:
+
+```sql
+select e.title, e.capacity, coalesce(sum(r.seats), 0) as occupied
+from events e left join reservations r on r.event_id = e.id and r.status in ('PENDING', 'CONFIRMED')
+group by e.id, e.title, e.capacity;
+```
+
+Ctrl+C closes the console. The data survives a restart, and `./mvnw clean` removes it.
+
 ## Authentication
 
 1. `POST /api/auth/login` returns an access token (15 minutes) and a refresh token (7 days).
