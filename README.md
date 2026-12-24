@@ -54,11 +54,17 @@ Prefer clicking? In Swagger UI, log in, then paste the access token under *Autho
 
 ```bash
 API=http://localhost:8080
-field() { sed -E "s/.*\"$1\":\"?([^\",}]*).*/\1/"; }
+field() {
+  local json=$(cat)
+  grep -q "\"$1\":" <<< "$json" || { echo "$json" >&2; return 1; }
+  sed -E "s/.*\"$1\":\"?([^\",}]*).*/\1/" <<< "$json"
+}
 login() { curl -s "$API/api/auth/login" -H 'Content-Type: application/json' -d "{\"email\":\"$1\",\"password\":\"$2\"}"; }
 ORGANIZER=$(login organizer@example.com 'Organizer-Demo-1' | field accessToken)
 CUSTOMER=$(login customer@example.com 'Customer-Demo-1' | field accessToken)
 ```
+
+Access tokens are valid for 15 minutes. If a later step prints a `401`, repeat this one.
 
 **2. Create and publish an event with 10 seats**
 
