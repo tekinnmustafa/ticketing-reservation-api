@@ -84,11 +84,12 @@ reserve "first-$EVENT" 2
 
 Both responses contain the same reservation. The second has the header `Idempotent-Replayed: true`.
 
-**4. Confirm it**
+**4. Confirm it, then find it among the customer's reservations**
 
 ```bash
 RESERVATION=$(reserve "first-$EVENT" 2 | tail -1 | field id)
 curl -s -X POST "$API/api/reservations/$RESERVATION/confirm" -H "Authorization: Bearer $CUSTOMER"
+curl -s "$API/api/reservations" -H "Authorization: Bearer $CUSTOMER"
 ```
 
 **5. Try to oversell: 40 requests at once for the 8 seats that are left**
@@ -215,6 +216,8 @@ The full description is in [docs/openapi.yaml](docs/openapi.yaml), which a test 
 | `POST /api/events` | ORGANIZER, ADMIN |
 | `PUT /api/events/{id}`, `DELETE /api/events/{id}`, `POST /api/events/{id}/publish` | owner, ADMIN |
 | `POST /api/events/{id}/reservations` with `Idempotency-Key` | CUSTOMER, ADMIN |
+| `GET /api/reservations` | CUSTOMER (own reservations), ADMIN |
+| `GET /api/reservations/{id}` | the customer who reserved, ADMIN |
 | `POST /api/reservations/{id}/confirm`, `/cancel` | the customer who reserved, ADMIN |
 | `GET /actuator/health`, `/actuator/info` | everyone |
 | `GET /actuator/metrics` | ADMIN |
@@ -242,7 +245,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 
 | Question | Choice |
 |---|---|
-| Who confirms or cancels? | The customer who reserved, or an ADMIN |
+| Who sees, confirms or cancels a reservation? | The customer who reserved, or an ADMIN |
 | Confirming or cancelling twice? | 200 with the same result; confirming a cancelled reservation is a 409 |
 | Confirming after the 15 minutes? | 409, even if the job that releases the seats has not run yet |
 | Confirming or cancelling after the event has started? | Possible; only new reservations and changes to the event end with its start |
@@ -251,6 +254,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 | Can somebody register as ADMIN? | No, only as CUSTOMER or ORGANIZER |
 | Two organizers edit the same event? | `PUT` requires the `version` last read; an outdated one is a 409 |
 | "CRUD", but no endpoint to read or delete one event? | Added `GET` and `DELETE /api/events/{id}`; only drafts can be deleted |
+| No endpoint to find a reservation again? | Added `GET /api/reservations` and `GET /api/reservations/{id}` |
 | Somebody else's resource? | 403 |
 
 ## Tests
@@ -259,7 +263,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 ./mvnw verify
 ```
 
-Runs 386 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+Runs 397 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
 
 - **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit. Each of these tests was checked by removing the protection and watching it fail. To see it yourself with parallel HTTP requests, follow the [manual test](docs/manual-tests.md).
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.

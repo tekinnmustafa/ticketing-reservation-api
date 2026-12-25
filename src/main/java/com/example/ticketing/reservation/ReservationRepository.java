@@ -9,6 +9,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.jpa.SpecHints;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -28,6 +30,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID>,
             select coalesce(sum(r.seats), 0) from Reservation r
             where r.eventId = :eventId and r.userId = :userId and r.status in (PENDING, CONFIRMED)""")
     long occupiedSeatsOfCustomer(UUID eventId, UUID userId);
+
+    Page<Reservation> findByUserId(UUID userId, Pageable page);
 
     /** Makes concurrent status changes of one reservation happen one after another. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

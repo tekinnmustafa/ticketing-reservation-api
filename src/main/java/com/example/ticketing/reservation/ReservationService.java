@@ -5,14 +5,20 @@ import com.example.ticketing.audit.AuditService;
 import com.example.ticketing.common.error.ForbiddenException;
 import com.example.ticketing.common.error.NotFoundException;
 import com.example.ticketing.common.security.CurrentUser;
+import com.example.ticketing.common.web.PageQuery;
+import com.example.ticketing.common.web.PageResponse;
 import com.example.ticketing.event.Event;
 import com.example.ticketing.event.EventRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReservationService {
 
     private static final int EXPIRY_BATCH_SIZE = 100;
+
+    /** The id breaks ties. Without it, reservations of the same moment could move between pages. */
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
     private final ReservationRepository reservations;
     private final EventRepository events;
@@ -71,9 +80,23 @@ public class ReservationService {
         return ReservationResponse.from(reservation);
     }
 
+    @Transactional(readOnly = true)
+    public ReservationResponse get(UUID reservationId, CurrentUser user) {
+        return ReservationResponse.from(requireAccessible(reservations.findById(reservationId), user));
+    }
+
+    /** Admins get the reservations of everybody, customers only their own. */
+    @Transactional(readOnly = true)
+    public PageResponse<ReservationResponse> list(PageQuery page, CurrentUser user) {
+        Pageable pageable = page.toPageable(NEWEST_FIRST);
+        Page<Reservation> found =
+                user.isAdmin() ? reservations.findAll(pageable) : reservations.findByUserId(user.id(), pageable);
+        return PageResponse.of(found, ReservationResponse::from);
+    }
+
     @Transactional
     public ReservationResponse confirm(UUID reservationId, CurrentUser user) {
-        Reservation reservation = lockAccessibleReservation(reservationId, user);
+        Reservation reservation = requireAccessible(reservations.findByIdForUpdate(reservationId), user);
         if (reservation.confirm(clock.instant(), properties.pendingTtl())) {
             recordAction(user.id(), ReservationAction.CONFIRMED, reservation);
         }
@@ -82,7 +105,7 @@ public class ReservationService {
 
     @Transactional
     public ReservationResponse cancel(UUID reservationId, CurrentUser user) {
-        Reservation reservation = lockAccessibleReservation(reservationId, user);
+        Reservation reservation = requireAccessible(reservations.findByIdForUpdate(reservationId), user);
         if (reservation.cancel()) {
             recordAction(user.id(), ReservationAction.CANCELLED, reservation);
         }
@@ -107,10 +130,8 @@ public class ReservationService {
         return overdue.size() == EXPIRY_BATCH_SIZE;
     }
 
-    private Reservation lockAccessibleReservation(UUID reservationId, CurrentUser user) {
-        Reservation reservation = reservations
-                .findByIdForUpdate(reservationId)
-                .orElseThrow(() -> new NotFoundException("Reservation not found"));
+    private static Reservation requireAccessible(Optional<Reservation> found, CurrentUser user) {
+        Reservation reservation = found.orElseThrow(() -> new NotFoundException("Reservation not found"));
         if (!user.canManageResourceOf(reservation.getUserId())) {
             throw new ForbiddenException("Only the owner or an admin can access this reservation");
         }

@@ -65,6 +65,8 @@ class AccessMatrixTest {
             allow(DELETE, "/api/events/{id}", "", ORGANIZER, ADMIN),
             allow(POST, "/api/events/{id}/publish", "", ORGANIZER, ADMIN),
             allow(POST, "/api/events/{eventId}/reservations", "{\"seats\": 1}", CUSTOMER, ADMIN),
+            allow(GET, "/api/reservations", "", CUSTOMER, ADMIN),
+            allow(GET, "/api/reservations/{id}", "", CUSTOMER, ADMIN),
             allow(POST, "/api/reservations/{id}/confirm", "", CUSTOMER, ADMIN),
             allow(POST, "/api/reservations/{id}/cancel", "", CUSTOMER, ADMIN));
 

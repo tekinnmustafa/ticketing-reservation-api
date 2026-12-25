@@ -4,6 +4,8 @@ import com.example.ticketing.common.ratelimit.RateLimitPolicy;
 import com.example.ticketing.common.ratelimit.RateLimited;
 import com.example.ticketing.common.security.CurrentUser;
 import com.example.ticketing.common.security.CustomerOrAdmin;
+import com.example.ticketing.common.web.PageQuery;
+import com.example.ticketing.common.web.PageResponse;
 import com.example.ticketing.idempotency.IdempotencyExecutor;
 import com.example.ticketing.idempotency.IdempotentRequest;
 import com.example.ticketing.idempotency.IdempotentResult;
@@ -15,8 +17,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -65,6 +69,22 @@ public class ReservationController {
         return ResponseEntity.status(result.httpStatus())
                 .header(REPLAYED, String.valueOf(result.replayed()))
                 .body(result.body());
+    }
+
+    @Operation(
+            operationId = "getReservation",
+            summary = "Returns a reservation of the caller, or any reservation for admins")
+    @GetMapping("/reservations/{id}")
+    public ReservationResponse get(@PathVariable UUID id, CurrentUser user) {
+        return reservationService.get(id, user);
+    }
+
+    @Operation(
+            operationId = "listReservations",
+            summary = "Lists reservations, newest first; customers only get their own")
+    @GetMapping("/reservations")
+    public PageResponse<ReservationResponse> list(@ParameterObject @Valid PageQuery page, CurrentUser user) {
+        return reservationService.list(page, user);
     }
 
     @Operation(summary = "Confirms a pending reservation; repeating it changes nothing")

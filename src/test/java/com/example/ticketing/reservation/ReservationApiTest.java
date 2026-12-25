@@ -2,6 +2,7 @@ package com.example.ticketing.reservation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -183,6 +184,53 @@ class ReservationApiTest {
     }
 
     @Test
+    void customersFindTheirOwnReservationsNewestFirst() throws Exception {
+        UUID first = idOf(reserve(event, 1, customer));
+        UUID second = idOf(reserve(event, 2, customer));
+        reserve(event, 3, testUsers.create(Role.CUSTOMER)).andExpect(status().isCreated());
+        change(first, "cancel", customer).andExpect(status().isOk());
+
+        read("/api/reservations", customer)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(2))
+                .andExpect(jsonPath("$.items[0].id").value(second.toString()))
+                .andExpect(jsonPath("$.items[0].seats").value(2))
+                .andExpect(jsonPath("$.items[1].id").value(first.toString()))
+                .andExpect(jsonPath("$.items[1].status").value("CANCELLED"));
+        read("/api/reservations?size=1&page=1", customer)
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(first.toString()));
+        read("/api/reservations?size=101", customer).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aReservationIsReadByItsOwnerAndAdminsOnly() throws Exception {
+        UUID id = idOf(reserve(event, 2, customer));
+        String path = "/api/reservations/" + id;
+
+        for (TestUser reader : List.of(customer, testUsers.create(Role.ADMIN))) {
+            read(path, reader)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(id.toString()))
+                    .andExpect(jsonPath("$.userId").value(customer.id().toString()))
+                    .andExpect(jsonPath("$.status").value("PENDING"));
+        }
+        read(path, testUsers.create(Role.CUSTOMER))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.seats").doesNotExist());
+        read("/api/reservations/" + UUID.randomUUID(), customer).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void adminsListTheReservationsOfEverybody() throws Exception {
+        UUID id = idOf(reserve(event, 1, customer));
+
+        read("/api/reservations?size=1", testUsers.create(Role.ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(id.toString()));
+    }
+
+    @Test
     void customersCannotTouchReservationsOfOthers() throws Exception {
         UUID id = idOf(reserve(event, 1, customer));
         TestUser stranger = testUsers.create(Role.CUSTOMER);
@@ -207,6 +255,7 @@ class ReservationApiTest {
         UUID id = idOf(reserve(event, 1, customer));
 
         reserve(event, 1, organizer).andExpect(status().isForbidden());
+        read("/api/reservations/" + id, organizer).andExpect(status().isForbidden());
         change(id, "confirm", organizer).andExpect(status().isForbidden());
         change(id, "cancel", organizer).andExpect(status().isForbidden());
     }
@@ -281,6 +330,10 @@ class ReservationApiTest {
                 .header("Idempotency-Key", UUID.randomUUID())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
+    }
+
+    private ResultActions read(String path, TestUser user) throws Exception {
+        return mvc.perform(get(path).header(AUTHORIZATION, user.bearerToken()));
     }
 
     private ResultActions change(UUID reservationId, String action, TestUser user) throws Exception {

@@ -365,6 +365,68 @@ paths:
       summary: "Publishes a draft, so that seats can be reserved"
       tags:
       - Events
+  /api/reservations:
+    get:
+      operationId: listReservations
+      parameters:
+      - in: query
+        name: page
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 10000
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponseReservationResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: "Lists reservations, newest first; customers only get their own"
+      tags:
+      - Reservations
+  /api/reservations/{id}:
+    get:
+      operationId: getReservation
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReservationResponse"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      summary: "Returns a reservation of the caller, or any reservation for admins"
+      tags:
+      - Reservations
   /api/reservations/{id}/cancel:
     post:
       operationId: cancel
@@ -530,6 +592,25 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicEventResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    PageResponseReservationResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReservationResponse"
         page:
           type: integer
           format: int32
