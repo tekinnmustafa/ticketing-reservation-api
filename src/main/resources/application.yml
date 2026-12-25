@@ -72,7 +72,7 @@ app:
   idempotency:
     ttl: 24h
   rate-limit:
-    # Registration, login and refresh together, per IP address.
+    # Registration, login, refresh and logout together, per IP address.
     authentication:
       requests: 10
       period: 1m

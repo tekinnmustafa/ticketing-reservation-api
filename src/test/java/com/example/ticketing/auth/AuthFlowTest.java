@@ -233,6 +233,53 @@ class AuthFlowTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void logoutEndsOnlyThisSession() throws Exception {
+        String laptop = registerAndGetRefreshToken();
+        String phone = refreshTokenOf(login(email, PASSWORD));
+
+        logout(laptop).andExpect(status().isNoContent()).andExpect(content().string(""));
+
+        refresh(laptop).andExpect(status().isUnauthorized());
+        refresh(phone).andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutCanBeRepeatedAndIsAuditedOnce() throws Exception {
+        String refreshToken = registerAndGetRefreshToken();
+
+        logout(refreshToken).andExpect(status().isNoContent());
+        logout(refreshToken).andExpect(status().isNoContent());
+
+        assertThat(auditActions()).containsOnlyOnce(AuditAction.LOGGED_OUT);
+    }
+
+    /** A client may not have received the answer to its last refresh. It must be able to log out nevertheless. */
+    @Test
+    void logoutAcceptsATokenThatWasAlreadyExchanged() throws Exception {
+        String old = registerAndGetRefreshToken();
+        String current = refreshTokenOf(refresh(old).andExpect(status().isOk()));
+
+        logout(old).andExpect(status().isNoContent());
+
+        refresh(current).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutRejectsEverythingButARefreshToken() throws Exception {
+        String refreshToken = registerAndGetRefreshToken();
+        String accessToken = JsonPath.read(
+                login(email, PASSWORD).andReturn().getResponse().getContentAsString(), "$.accessToken");
+
+        for (String wrong : List.of(accessToken, "broken")) {
+            logout(wrong)
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+        }
+
+        refresh(refreshToken).andExpect(status().isOk());
+    }
+
     private String registerAndGetRefreshToken() throws Exception {
         register(email, PASSWORD).andExpect(status().isCreated());
         return refreshTokenOf(login(email, PASSWORD).andExpect(status().isOk()));
@@ -250,6 +297,11 @@ class AuthFlowTest {
 
     private ResultActions refresh(String refreshToken) throws Exception {
         return send("/refresh", """
+                {"refreshToken": "%s"}""".formatted(refreshToken));
+    }
+
+    private ResultActions logout(String refreshToken) throws Exception {
+        return send("/logout", """
                 {"refreshToken": "%s"}""".formatted(refreshToken));
     }
 

@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth")
 @Tag(name = "Authentication")
-@SecurityRequirements // None: these endpoints are how a token is obtained
+@SecurityRequirements // None: these endpoints work without an access token
 public class AuthController {
 
     private final AuthService authService;
@@ -47,5 +47,16 @@ public class AuthController {
     @RateLimited(RateLimitPolicy.AUTHENTICATION)
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
         return authService.refresh(request);
+    }
+
+    @Operation(
+            summary = "Ends the session of a refresh token",
+            description = "None of its refresh tokens works any more. The last access token expires by itself. "
+                    + "Other sessions of the user go on, and repeating the request changes nothing.")
+    @PostMapping("/logout")
+    @RateLimited(RateLimitPolicy.AUTHENTICATION)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@Valid @RequestBody LogoutRequest request) {
+        authService.logout(request);
     }
 }

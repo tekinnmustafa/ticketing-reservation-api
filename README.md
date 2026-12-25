@@ -32,7 +32,7 @@ SERVER_PORT=8081 ./mvnw spring-boot:run
 docker compose up --build
 ```
 
-If port 8080 is taken, set `APP_PORT`. `docker compose down --volumes` removes everything again.
+If port 8080 is taken, set `APP_PORT`. The data survives a restart, but every start uses a new random secret for the tokens, so everybody has to log in again. To avoid that, set `JWT_SECRET` to a value of at least 32 bytes. `docker compose down --volumes` removes everything again.
 
 ### Demo users
 
@@ -177,6 +177,7 @@ Ctrl+C closes the console. The data survives a restart, and `./mvnw clean` remov
 1. `POST /api/auth/login` returns an access token (15 minutes) and a refresh token (7 days).
 2. The access token is sent with every request: `Authorization: Bearer <token>`.
 3. When it has expired, `POST /api/auth/refresh` exchanges the refresh token for two new tokens. Every refresh token works once; using one again ends the session. Refreshing does not extend the session: 7 days after the login, the user has to log in again.
+4. `POST /api/auth/logout` with the refresh token ends the session earlier. Other sessions of the user go on.
 
 A sample access token:
 
@@ -209,7 +210,7 @@ The full description is in [docs/openapi.yaml](docs/openapi.yaml), which a test 
 
 | Endpoint | Who |
 |---|---|
-| `POST /api/auth/register`, `/login`, `/refresh` | everyone |
+| `POST /api/auth/register`, `/login`, `/refresh`, `/logout` | everyone |
 | `GET /api/events/public?from&to&q` | everyone |
 | `GET /api/events/{id}` | every user; drafts only for owner and ADMIN |
 | `GET /api/events?ownerId` | ORGANIZER (own events), ADMIN |
@@ -263,9 +264,9 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 ./mvnw verify
 ```
 
-Runs 397 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+Runs 426 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
 
-- **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit. Each of these tests was checked by removing the protection and watching it fail. To see it yourself with parallel HTTP requests, follow the [manual test](docs/manual-tests.md).
+- **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit, ending a session against refreshing it. Each of these tests was checked by removing the protection and watching it fail. To see it yourself with parallel HTTP requests, follow the [manual tests](docs/manual-tests.md).
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.
 
 The same tests also run on a real PostgreSQL, without Docker. It is downloaded once:
@@ -284,7 +285,7 @@ GitHub Actions runs both, and starts the Docker setup, on every push to `main` a
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `postgres` for PostgreSQL | H2 in memory |
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Database of the `postgres` profile | none, required there |
-| `JWT_SECRET` | At least 32 bytes | random at every start; required with `postgres` |
+| `JWT_SECRET` | At least 32 bytes | random at every start, also with `docker compose`; otherwise required with `postgres` |
 | `SEED_DEMO_USERS` | Demo users with the `postgres` profile | `false` |
 | `SERVER_PORT` | HTTP port | `8080` |
 | `SERVER_ADDRESS` | Address to listen on; `0.0.0.0` accepts connections from other computers | `127.0.0.1`, in the Docker image `0.0.0.0` |
@@ -296,7 +297,7 @@ Lifetimes and rate limits are in [application.yml](src/main/resources/applicatio
 
 - Every response has an `X-Request-Id`, which also appears in every log line of that request.
 - `ticketing.reservations` counts created, confirmed, cancelled and expired reservations, and `ticketing.errors` counts failures by code. Both are available under `/actuator/metrics`.
-- Changes to events and reservations, registrations and logins are recorded in `audit_logs`, in the same transaction as the change itself.
+- Changes to events and reservations, registrations, logins and logouts are recorded in `audit_logs`, in the same transaction as the change itself.
 
 ## Known limits
 
@@ -304,6 +305,6 @@ Lifetimes and rate limits are in [application.yml](src/main/resources/applicatio
 - Email addresses are not verified, and registering reveals whether an address already has an account. Somebody with several accounts can also get around the seat limit per customer. A public deployment would need confirmation emails.
 - Unknown fields in a request are ignored, so a misspelled `maxSeatPerCustomer` creates an event without a limit. Rejecting them would also reject an event that is changed and sent back the way `GET` returned it.
 - Customers are not notified when an event is moved.
-- When a session ends, its last access token still works for up to 15 minutes.
+- When a session ends, also by logging out, its last access token still works for up to 15 minutes.
 - Several instances need shared rate limits and a common `JWT_SECRET`.
 - Metrics are only exposed as JSON. For Prometheus, its registry would be added and Actuator moved to an internal port.

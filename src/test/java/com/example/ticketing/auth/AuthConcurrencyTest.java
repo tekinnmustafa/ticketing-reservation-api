@@ -10,6 +10,7 @@ import com.example.ticketing.support.IntegrationTest;
 import com.example.ticketing.user.UserRepository;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,10 +57,51 @@ class AuthConcurrencyTest {
                 .filteredOn(outcome -> !outcome.succeeded())
                 .allSatisfy(outcome -> assertThat(outcome.failure()).isInstanceOf(UnauthorizedException.class));
         // The other calls count as reuse, so even the token that the winner received is revoked.
-        UUID userId = users.findByEmail(email).orElseThrow().getId();
-        assertThat(refreshTokens.findAll())
-                .filteredOn(stored -> stored.getUserId().equals(userId))
-                .hasSize(2)
+        assertThat(storedTokens()).hasSize(2);
+        assertEveryTokenIsRevoked();
+    }
+
+    /** Whichever comes first, the token that the refresh creates must not outlive the logout. */
+    @RepeatedTest(10)
+    void aLogoutEndsASessionThatIsJustBeingRefreshed() throws InterruptedException {
+        authService.register(new RegisterRequest(email, PASSWORD, null));
+        String token = authService.login(new LoginRequest(email, PASSWORD)).refreshToken();
+
+        List<Outcome<Object>> outcomes =
+                Concurrently.run(List.of(() -> authService.refresh(new RefreshRequest(token)), () -> {
+                    authService.logout(new LogoutRequest(token));
+                    return null;
+                }));
+
+        assertThat(outcomes.get(1).failure()).isNull();
+        assertEveryTokenIsRevoked();
+    }
+
+    /** A thief presents the old token at the moment in which the user refreshes the current one. */
+    @RepeatedTest(10)
+    void reuseEndsASessionThatIsJustBeingRefreshed() throws InterruptedException {
+        authService.register(new RegisterRequest(email, PASSWORD, null));
+        String old = authService.login(new LoginRequest(email, PASSWORD)).refreshToken();
+        String current = authService.refresh(new RefreshRequest(old)).refreshToken();
+
+        List<Outcome<TokenResponse>> outcomes = Concurrently.run(List.of(
+                () -> authService.refresh(new RefreshRequest(current)),
+                () -> authService.refresh(new RefreshRequest(old))));
+
+        assertThat(outcomes.get(1).failure()).isInstanceOf(UnauthorizedException.class);
+        assertEveryTokenIsRevoked();
+    }
+
+    private void assertEveryTokenIsRevoked() {
+        assertThat(storedTokens())
+                .isNotEmpty()
                 .allSatisfy(stored -> assertThat(stored.getRevokedAt()).isNotNull());
+    }
+
+    private List<RefreshToken> storedTokens() {
+        UUID userId = users.findByEmail(email).orElseThrow().getId();
+        return refreshTokens.findAll().stream()
+                .filter(stored -> stored.getUserId().equals(userId))
+                .toList();
     }
 }

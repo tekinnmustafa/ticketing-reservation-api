@@ -57,6 +57,7 @@ class AccessMatrixTest {
             allow(POST, "/api/auth/register", "{}", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
             allow(POST, "/api/auth/login", "{}", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
             allow(POST, "/api/auth/refresh", "{}", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
+            allow(POST, "/api/auth/logout", "{}", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
             allow(GET, "/api/events/public", "", ANONYMOUS, CUSTOMER, ORGANIZER, ADMIN),
             allow(GET, "/api/events/{id}", "", CUSTOMER, ORGANIZER, ADMIN),
             allow(GET, "/api/events", "", ORGANIZER, ADMIN),

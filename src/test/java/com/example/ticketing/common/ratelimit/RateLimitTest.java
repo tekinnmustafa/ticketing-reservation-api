@@ -63,7 +63,7 @@ class RateLimitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"register,10.0.1.1", "login,10.0.1.2", "refresh,10.0.1.3"})
+    @CsvSource({"register,10.0.1.1", "login,10.0.1.2", "refresh,10.0.1.3", "logout,10.0.1.4"})
     void protectsEveryAuthenticationEndpoint(String endpoint, String ip) throws Exception {
         for (int i = 0; i < 3; i++) {
             auth(endpoint, "{}", ip).andExpect(status().isBadRequest());

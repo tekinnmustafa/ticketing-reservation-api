@@ -111,7 +111,7 @@ public class AuthService {
             throw TokenService.invalidRefreshToken(); // It expired after its signature and dates were checked
         }
         if (refreshTokens.revokeIfActive(tokenId, now) == 0) {
-            refreshTokens.revokeFamily(token.getFamilyId(), now);
+            endSession(token.getFamilyId(), now);
             audit.log(userId, AuditAction.REFRESH_TOKEN_REUSED, AuditResourceType.USER, userId);
             throw TokenService.invalidRefreshToken();
         }
@@ -119,6 +119,31 @@ public class AuthService {
         User user = users.findById(userId).orElseThrow(TokenService::invalidRefreshToken);
         audit.log(userId, AuditAction.TOKEN_REFRESHED, AuditResourceType.USER, userId);
         return issueTokens(user, token.getFamilyId(), now, token.getExpiresAt());
+    }
+
+    /**
+     * Ends the session that the refresh token belongs to, even if the token was already exchanged for a new one. An
+     * invalid token is an error: a client that sends its access token by mistake must not believe it is logged out.
+     */
+    @Transactional
+    public void logout(LogoutRequest request) {
+        UUID tokenId = tokenService.readRefreshTokenId(request.refreshToken());
+        RefreshToken token = refreshTokens.findById(tokenId).orElseThrow(TokenService::invalidRefreshToken);
+        if (endSession(token.getFamilyId(), clock.instant())) {
+            audit.log(token.getUserId(), AuditAction.LOGGED_OUT, AuditResourceType.USER, token.getUserId());
+        }
+    }
+
+    /**
+     * Revokes twice on purpose. If the session is being refreshed right now, the first statement waits for that, but
+     * does not see the token it creates. Only a statement that starts afterwards does.
+     *
+     * @return whether the session was still active
+     */
+    private boolean endSession(UUID familyId, Instant now) {
+        int revoked = refreshTokens.revokeFamily(familyId, now);
+        revoked += refreshTokens.revokeFamily(familyId, now);
+        return revoked > 0;
     }
 
     private TokenResponse issueTokens(User user, UUID familyId, Instant now, Instant sessionEnd) {

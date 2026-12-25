@@ -36,6 +36,31 @@ paths:
       summary: Issues an access token and a refresh token
       tags:
       - Authentication
+  /api/auth/logout:
+    post:
+      description: "None of its refresh tokens works any more. The last access token\
+        \ expires by itself. Other sessions of the user go on, and repeating the request\
+        \ changes nothing."
+      operationId: logout
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: "Any error. Clients should decide by `code`, not by `detail`."
+      security: []
+      summary: Ends the session of a refresh token
+      tags:
+      - Authentication
   /api/auth/refresh:
     post:
       description: Every refresh token works once. Using it again ends the whole session.
@@ -566,6 +591,14 @@ components:
       required:
       - email
       - password
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+      required:
+      - refreshToken
     PageResponseEventResponse:
       type: object
       properties:
