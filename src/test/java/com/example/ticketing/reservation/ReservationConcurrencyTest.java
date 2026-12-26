@@ -2,7 +2,6 @@ package com.example.ticketing.reservation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.awaitility.Awaitility.await;
 
 import com.example.ticketing.common.error.ConflictException;
@@ -221,11 +220,11 @@ class ReservationConcurrencyTest {
         return reservations.findById(id).orElseThrow().getStatus();
     }
 
+    /** There may be no failure at all: if a confirmation comes before a cancellation, both succeed. */
     private static <T> void assertAllFailuresAre(ErrorCode expected, List<Outcome<T>> outcomes) {
         assertThat(outcomes)
                 .filteredOn(outcome -> !outcome.succeeded())
-                .allSatisfy(outcome -> assertThat(outcome.failure())
-                        .asInstanceOf(type(ConflictException.class))
-                        .returns(expected, ConflictException::getCode));
+                .extracting(outcome -> ((ConflictException) outcome.failure()).getCode())
+                .isSubsetOf(expected);
     }
 }
