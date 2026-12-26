@@ -285,6 +285,13 @@ Other platforms are `darwin-arm64v8` (the default), `darwin-amd64` and `windows-
 
 GitHub Actions runs both, and starts the Docker setup, on every push to `main` and on every pull request.
 
+### Under load
+
+The [performance tests](docs/performance-tests.md) let up to 150 users reserve at the same moment, with a [JMeter plan](performance/reservation-load-test.jmx) that is included. No event was oversold, and no request failed.
+
+- On one computer, a single event sells about 2,000 seats per second, and ten events together about 6,000. The row lock sets the limit: four times as many database connections did not sell faster.
+- During such a rush the public search becomes slower as well, because it shares the database connections with the reservations.
+
 ## Configuration
 
 | Variable | Meaning | Default |

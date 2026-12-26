@@ -13,7 +13,6 @@ The automated tests cover everything below. These tests show the same from outsi
 | [7. Unconfirmed reservations](#7-unconfirmed-reservations) | Seats stay blocked forever | Expiry after 15 minutes |
 | [8. A copied refresh token](#8-a-copied-refresh-token) | A thief and the user both keep a session | Every refresh token works once |
 | [9. Forged and foreign access](#9-forged-and-foreign-access) | Somebody uses rights they do not have | Signature, token type and ownership checks |
-| [10. A rush on one event](#10-a-rush-on-one-event) | Too many seats are sold under load, or everything becomes slow | The row lock keeps the result correct; the speed has a limit |
 
 ## Preparation
 
@@ -281,91 +280,6 @@ call /auth/register "" -d '{"email":"boss@example.com","password":"Boss-Demo-1",
 
 This is a `400`. Only `CUSTOMER` and `ORGANIZER` can register.
 
-## 10. A rush on one event
-
-The other tests ask whether the result is correct. This one also asks how long it takes. A sale opens with 5,000 seats, and 8,000 reservations arrive, 150 at a time. Meanwhile, other visitors use the public search.
-
-That is far more than the rate limit allows, so start the application with a higher one. Then log in and repeat the [preparation](#preparation).
-
-```bash
-APP_RATE_LIMIT_RESERVATION_REQUESTS=1000000 ./mvnw spring-boot:run
-```
-
-Define these functions as well:
-
-```bash
-ADMIN=$(login admin@example.com 'Admin-Demo-1' | field accessToken)
-timed='%{http_code} %{time_total}\n'
-summary() {
-  LC_ALL=C sort -k2 -n | LC_ALL=C awk '{ count[$1]++; ms[NR] = $2 * 1000 } END {
-    for (status in count) printf "%d x %s, ", count[status], status
-    printf "median %.0f ms, 95%% below %.0f ms\n", ms[int((NR + 1) / 2)], ms[int(NR * 0.95)] }'
-}
-rush() {
-  for n in $(seq "$1"); do
-    printf '%s\n' "next
-      url = \"$API/api/events/$EVENT/reservations\"
-      header = \"Authorization: Bearer $CUSTOMER\"
-      header = \"Content-Type: application/json\"
-      header = \"Idempotency-Key: $EVENT-$n\"
-      data = {\"seats\":1}
-      output = /dev/null
-      write-out = \"$timed\""
-  done | curl -s -Z --parallel-immediate --parallel-max 150 -K - | summary
-}
-search() { curl -s -Z --parallel-immediate --parallel-max 5 -o /dev/null -w "$timed" "$API/api/events/public#[1-$1]" | summary; }
-waiting() { curl -s "$API/actuator/metrics/hikaricp.connections.pending" -H "Authorization: Bearer $ADMIN" | field value; }
-```
-
-- `rush` sends reservations for one event, each with its own key. 150 are always under way: as soon as one is answered, the next one starts.
-- `search` does the same with the public search, five at a time.
-- `summary` counts the status codes and shows how long the requests took. The median is the time of a typical request, and only 5% took longer than the second number.
-- `waiting` shows how many requests are waiting for a database connection.
-
-Warm up first. Java is slow until it has compiled the code that is used most.
-
-```bash
-new_event '"capacity":5000'
-rush 3000 > /dev/null
-search 1000 > /dev/null
-```
-
-Now the test:
-
-```bash
-new_event '"capacity":5000'
-search 1000
-rush 8000 &
-sleep 1
-waiting
-search 100
-wait
-```
-
-```
-1000 x 200, median 1 ms, 95% below 2 ms
-138.0
-100 x 200, median 35 ms, 95% below 72 ms
-3000 x 409, 5000 x 201, median 63 ms, 95% below 114 ms
-```
-
-The times depend on the computer. These are the medians of three runs each, with the application, the database and curl on the same one:
-
-| | Search before the rush | Search during the rush | Reservations | Seats sold |
-|---|---|---|---|---|
-| H2 | 1 ms or less | 38 to 41 ms | 43 to 72 ms | always 5,000 |
-| PostgreSQL 18 | 1 ms | 33 to 35 ms | 39 to 63 ms | always 5,000 |
-| PostgreSQL 18, 40 connections instead of 10 | 1 ms | 26 to 31 ms | 49 to 76 ms | always 5,000 |
-
-**What it shows:**
-
-- **The result stays correct.** Exactly 5,000 seats are sold, the other 3,000 requests get a `409`, and none fails.
-- **The lock is the bottleneck.** Reservations for the same event run one after the other, so most of the time is spent waiting.
-- **The search becomes slower too, although it needs no lock.** Every reservation that waits for the lock keeps one of the ten database connections. The search has to queue for a connection together with everybody else.
-- **A larger pool hardly helps.** With 40 connections (`SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=40`), more reservations wait inside the database, and the search still takes about 30 times as long as before the rush.
-
-What would help is letting fewer reservations in at once, for example with a waiting room in front of the sale, or giving the search its own connections. For the size of this project, neither is worth the extra parts.
-
 ## Without the protection
 
 A test only proves something if it fails without the protection. These lines can be commented out one at a time, as in [test 1](#without-the-lock):
@@ -380,6 +294,7 @@ A test only proves something if it fails without the protection. These lines can
 
 ## See also
 
+- The [performance tests](performance-tests.md) send thousands of reservations and show where the application becomes slow.
 - The [design decisions](../README.md#design-decisions) explain why the application works this way.
 - [`ReservationConcurrencyTest`](../src/test/java/com/example/ticketing/reservation/ReservationConcurrencyTest.java), [`IdempotentReservationTest`](../src/test/java/com/example/ticketing/idempotency/IdempotentReservationTest.java) and [`AuthFlowTest`](../src/test/java/com/example/ticketing/auth/AuthFlowTest.java) are the automated versions of these tests.
 - One case cannot be triggered from outside: a failure in the middle of a reservation. [`ReservationRollbackTest`](../src/test/java/com/example/ticketing/idempotency/ReservationRollbackTest.java) checks that nothing is left behind.
