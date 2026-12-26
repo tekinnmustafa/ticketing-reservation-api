@@ -290,6 +290,7 @@ GitHub Actions runs both, and starts the Docker setup, on every push to `main` a
 The [performance tests](docs/performance-tests.md) let up to 150 users reserve at the same moment, with a [JMeter plan](performance/reservation-load-test.jmx) that is included. No event was oversold, and no request failed.
 
 - On one computer, a single event sells about 2,000 seats per second, and ten events together about 6,000. The row lock sets the limit: four times as many database connections did not sell faster.
+- The more reservations an event has, the slower it sells, because the occupied seats are added up every time: about 1,500 reservations per second for a new event, 240 for one with 100,000.
 - During such a rush the public search becomes slower as well, because it shares the database connections with the reservations.
 - With two instances on one database, nothing was oversold, lost or saved twice, not even when one of them was killed under load. If the database is down, requests get a `503` within about 5 seconds, and the application recovers by itself. The [failure tests](docs/failure-tests.md) show the details.
 

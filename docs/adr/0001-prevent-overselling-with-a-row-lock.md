@@ -16,7 +16,7 @@ A reservation locks its event first (`SELECT ... FOR UPDATE`), then counts the o
 ## Alternatives
 
 - **Optimistic locking:** for a popular event nearly all requests would collide and have to be repeated, exactly when the load is highest.
-- **A counter column on the event:** faster, but a second source of truth that can drift away from the reservations. This is the next step if summing up becomes too slow.
+- **A counter of occupied seats:** faster for events with [very many reservations](../performance-tests.md#a-very-large-event), but a second source of truth that can drift away from them. This is the next step if summing up becomes too slow. It would need its own table: as a field of `Event`, every sale would also increase the `version`, and the organizer could hardly save a change during a sale.
 - **`synchronized`:** only works while there is a single instance.
 
 ## Consequences
