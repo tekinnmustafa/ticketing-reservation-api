@@ -2,17 +2,31 @@
 <!-- Findings that were checked and are not problems here. Everything else fails the build. -->
 <FindBugsFilter xmlns="https://github.com/spotbugs/filter/3.0.0">
     <!--
-        Injected Spring beans are meant to be shared, so a defensive copy would be wrong. Entities, records and other
-        values are still checked.
+        Spring beans that are injected into a constructor are meant to be shared, so a defensive copy would be wrong.
+        All other methods are still checked, and so are entities, records and other values.
     -->
     <Match>
         <Class name="~com\.example\.ticketing\..*(Controller|Service|Executor|Handler|Job)"/>
+        <Method name="&lt;init&gt;"/>
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
-    <!-- Not defects: they only point out where requests enter and that headers cannot be trusted. -->
+    <!-- Not a defect: it only points out where requests enter. -->
     <Match>
-        <Bug pattern="SPRING_ENDPOINT,SERVLET_HEADER,SERVLET_HEADER_USER_AGENT"/>
+        <Class name="~com\.example\.ticketing\..*Controller"/>
+        <Bug pattern="SPRING_ENDPOINT"/>
+    </Match>
+
+    <!-- A client can send any header. Here, the request id is only used if it matches a strict pattern. -->
+    <Match>
+        <Class name="com.example.ticketing.common.web.RequestLoggingFilter"/>
+        <Bug pattern="SERVLET_HEADER"/>
+    </Match>
+
+    <!-- The user agent is only recorded in the audit log. No decision depends on it. -->
+    <Match>
+        <Class name="com.example.ticketing.common.web.ClientInfoProvider"/>
+        <Bug pattern="SERVLET_HEADER_USER_AGENT"/>
     </Match>
 
     <!-- Written by a bulk update in RefreshTokenRepository. -->
@@ -30,7 +44,7 @@
 
     <!--
         Nothing logged here can contain a line break from outside: the servlet container rejects one in a request line,
-        messages about locks contain no values, and demo users come from our own configuration.
+        messages about locks and lost connections contain no values, and demo users come from our own configuration.
     -->
     <Match>
         <Or>

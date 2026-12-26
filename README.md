@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/tekinnmustafa/ticketing-reservation-api/actions/workflows/build.yml/badge.svg)](https://github.com/tekinnmustafa/ticketing-reservation-api/actions/workflows/build.yml)
 
-Organizers publish events, customers reserve seats. The two promises this project is built around: an event is **never oversold**, and a repeated request **never reserves twice**, no matter how many requests arrive at the same time.
+Organizers publish events, customers reserve seats. This project is built around two promises, no matter how many requests arrive at the same time: an event is **never oversold**, and a reservation that is requested again with the same `Idempotency-Key` within 24 hours is **never made twice**.
 
 Java 21, Spring Boot 4, Spring Security, JPA/Hibernate, Flyway, H2 or PostgreSQL.
 
@@ -325,6 +325,7 @@ While the instances are replaced one by one, the old and the new version share o
 
 - The public search ignores case, but for Turkish letters that depends on the database. `istanbul` finds `İstanbul` with PostgreSQL in Docker, but not with H2; `ışık` finds `Işık` with H2, but not with PostgreSQL.
 - Email addresses are not verified, and registering reveals whether an address already has an account. Somebody with several accounts can also get around the seat limit per customer. A public deployment would need confirmation emails.
+- Anybody can register as an organizer and publish events. Organizers can only manage their own events, but in a public deployment an admin should approve them first.
 - Unknown fields in a request are ignored, so a misspelled `maxSeatPerCustomer` creates an event without a limit. Rejecting them would also reject an event that is changed and sent back the way `GET` returned it.
 - Customers are not notified when an event is moved.
 - When a session ends, also by logging out, its last access token still works for up to 15 minutes.
