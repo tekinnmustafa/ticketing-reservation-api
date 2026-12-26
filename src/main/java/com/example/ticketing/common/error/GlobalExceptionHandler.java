@@ -4,6 +4,7 @@ import com.example.ticketing.common.ratelimit.RateLimitExceededException;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Map;
+import org.hibernate.JDBCException;
 import org.hibernate.TransactionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +37,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final String ERROR_METRIC = "ticketing.errors";
+
+    /** The SQL states with which PostgreSQL closes connections, for example 57P01 when it is being shut down. */
+    private static final String CLOSED_BY_POSTGRES = "57P";
 
     private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -99,12 +103,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return temporarilyUnavailable(5, "The service is temporarily unavailable; please try again");
     }
 
-    /** When a connection breaks, the rollback fails as well, and Spring only reports the failed rollback. */
+    /** Database errors that Spring does not translate any further. A lost connection can be one of them. */
     @ExceptionHandler
     ResponseEntity<ProblemDetail> handleJpaSystemException(JpaSystemException exception) {
-        return exception.getCause() instanceof TransactionException
+        return isConnectionLost(exception.getCause())
                 ? handleDatabaseUnavailable(exception)
                 : ResponseEntity.internalServerError().body(handleUnexpectedException(exception));
+    }
+
+    /** When a connection breaks, the rollback fails as well, and often only the failed rollback is reported. */
+    private static boolean isConnectionLost(Throwable cause) {
+        String sqlState = cause instanceof JDBCException failure ? failure.getSQLState() : null;
+        return cause instanceof TransactionException || (sqlState != null && sqlState.startsWith(CLOSED_BY_POSTGRES));
     }
 
     @ExceptionHandler

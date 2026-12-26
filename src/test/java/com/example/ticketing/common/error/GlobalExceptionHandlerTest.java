@@ -20,7 +20,10 @@ import jakarta.validation.constraints.NotBlank;
 import java.sql.SQLException;
 import org.hibernate.HibernateException;
 import org.hibernate.TransactionException;
+import org.hibernate.exception.GenericJDBCException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.orm.jpa.JpaSystemException;
@@ -65,10 +68,11 @@ class GlobalExceptionHandlerTest {
                 .andExpect(content().string(not(containsString("secret"))));
     }
 
-    /** What Spring reports when PostgreSQL is stopped during a transaction. */
-    @Test
-    void asksToTryAgainWhenTheConnectionWasLost() throws Exception {
-        mvc.perform(get("/connection-lost"))
+    /** What Spring reports when the connection breaks, and when PostgreSQL closes it before shutting down. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/connection-lost", "/connection-closed-by-postgres"})
+    void asksToTryAgainWhenTheConnectionWasLost(String path) throws Exception {
+        mvc.perform(get(path))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, "5"))
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -76,9 +80,10 @@ class GlobalExceptionHandlerTest {
                 .andExpect(content().string(not(containsString("JDBC"))));
     }
 
-    @Test
-    void doesNotAskToTryAgainAfterOtherDatabaseErrors() throws Exception {
-        mvc.perform(get("/database-error"))
+    @ParameterizedTest
+    @ValueSource(strings = {"/database-error", "/sql-error", "/sql-error-without-state"})
+    void doesNotAskToTryAgainAfterOtherDatabaseErrors(String path) throws Exception {
+        mvc.perform(get(path))
                 .andExpect(status().isInternalServerError())
                 .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER))
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
@@ -155,9 +160,29 @@ class GlobalExceptionHandlerTest {
                     "Unable to rollback against JDBC Connection", new SQLException("Connection is closed")));
         }
 
+        @GetMapping("/connection-closed-by-postgres")
+        void connectionClosedByPostgres() {
+            throw sqlError("57P01");
+        }
+
+        @GetMapping("/sql-error")
+        void sqlError() {
+            throw sqlError("22012");
+        }
+
+        @GetMapping("/sql-error-without-state")
+        void sqlErrorWithoutState() {
+            throw sqlError(null);
+        }
+
         @GetMapping("/database-error")
         void databaseError() {
             throw new JpaSystemException(new HibernateException("secret internal detail"));
+        }
+
+        private static JpaSystemException sqlError(String sqlState) {
+            return new JpaSystemException(new GenericJDBCException(
+                    "JDBC exception executing SQL", new SQLException("secret internal detail", sqlState)));
         }
 
         @PostMapping("/body")

@@ -6,9 +6,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Creates the demo users from the configuration. Must stay disabled wherever real users exist. */
 @Component
@@ -30,15 +30,27 @@ public class UserSeeder implements ApplicationRunner {
         this.clock = clock;
     }
 
+    /** Every user has a transaction of its own, because nothing else can be saved in it after a duplicate email. */
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
-        for (SeedProperties.SeedUser seed : properties.users()) {
-            if (!users.existsByEmail(User.normalizeEmail(seed.email()))) {
-                users.save(new User(
-                        seed.email(), passwordEncoder.encode(seed.password()), seed.roles(), clock.instant()));
-                LOG.info("Created demo user {} with roles {}", seed.email(), seed.roles());
+        properties.users().forEach(this::createIfMissing);
+    }
+
+    private void createIfMissing(SeedProperties.SeedUser seed) {
+        String email = User.normalizeEmail(seed.email());
+        if (users.existsByEmail(email)) {
+            return;
+        }
+        User user = new User(email, passwordEncoder.encode(seed.password()), seed.roles(), clock.instant());
+        try {
+            users.save(user);
+            LOG.info("Created demo user {} with roles {}", email, seed.roles());
+        } catch (DataIntegrityViolationException exception) {
+            // Another instance that starts at the same moment may have been faster.
+            if (!users.existsByEmail(email)) {
+                throw exception;
             }
+            LOG.info("Demo user {} was just created by another instance", email);
         }
     }
 }
