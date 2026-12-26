@@ -275,13 +275,11 @@ Runs 451 tests in about 20 seconds, checks the coverage (required: 90% of all li
 - **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit, ending a session against refreshing it. Each of these tests was checked by removing the protection and watching it fail. To see it yourself with parallel HTTP requests, follow the [manual tests](docs/manual-tests.md).
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.
 
-The same tests also run on a real PostgreSQL, without Docker. It is downloaded once:
+The same tests also run on a real PostgreSQL, without Docker. It is downloaded once, and `postgres.platform` must match your computer: `darwin-arm64v8` for a Mac with an Apple chip, `darwin-amd64` for a Mac with an Intel chip, `linux-amd64` or `windows-amd64`. On Linux, for example:
 
 ```bash
 ./mvnw test -Dtest.database=postgres -Dpostgres.platform=linux-amd64
 ```
-
-Other platforms are `darwin-arm64v8` (the default), `darwin-amd64` and `windows-amd64`.
 
 GitHub Actions runs both, and starts the Docker setup, on every push to `main` and on every pull request.
 
