@@ -1,8 +1,9 @@
 package com.example.ticketing.common.security;
 
-import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Base64;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.context.annotation.Bean;
@@ -27,32 +28,51 @@ public class JwtConfig {
     public static final String ACCESS_TOKEN_DECODER = "accessTokenDecoder";
     public static final String REFRESH_TOKEN_DECODER = "refreshTokenDecoder";
 
+    /** Used instead of a key, it lets the application create a new one at every start. */
+    static final String RANDOM_SECRET = "random";
+
+    /** HS512 needs a key that is at least as long as its hash. */
+    private static final int KEY_BYTES = 64;
+
+    /** Does not repeat the rejected secret, because the message ends up in the logs. */
+    private static final String INVALID_SECRET =
+            "JWT_SECRET must be a key of at least " + KEY_BYTES + " random bytes in Base64";
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    /** A bean, because the encoder and the decoders have to share one key, also if it is random. */
     @Bean
-    public JwtEncoder jwtEncoder(JwtProperties properties) {
-        return NimbusJwtEncoder.withSecretKey(signingKey(properties))
-                .algorithm(MacAlgorithm.HS256)
+    public SecretKey jwtSigningKey(JwtProperties properties) {
+        byte[] key = RANDOM_SECRET.equals(properties.secret()) ? randomKey() : decodeKey(properties.secret());
+        return new SecretKeySpec(key, "HmacSHA512");
+    }
+
+    @Bean
+    public JwtEncoder jwtEncoder(SecretKey jwtSigningKey) {
+        return NimbusJwtEncoder.withSecretKey(jwtSigningKey)
+                .algorithm(MacAlgorithm.HS512)
                 .build();
     }
 
     @Bean(ACCESS_TOKEN_DECODER)
-    public JwtDecoder accessTokenDecoder(JwtProperties properties, Clock clock) {
-        return decoder(properties, clock, TokenClaims.ACCESS);
+    public JwtDecoder accessTokenDecoder(JwtProperties properties, SecretKey jwtSigningKey, Clock clock) {
+        return decoder(properties, jwtSigningKey, clock, TokenClaims.ACCESS);
     }
 
     @Bean(REFRESH_TOKEN_DECODER)
-    public JwtDecoder refreshTokenDecoder(JwtProperties properties, Clock clock) {
-        return decoder(properties, clock, TokenClaims.REFRESH);
+    public JwtDecoder refreshTokenDecoder(JwtProperties properties, SecretKey jwtSigningKey, Clock clock) {
+        return decoder(properties, jwtSigningKey, clock, TokenClaims.REFRESH);
     }
 
-    private static JwtDecoder decoder(JwtProperties properties, Clock clock, String tokenType) {
+    private static JwtDecoder decoder(JwtProperties properties, SecretKey key, Clock clock, String tokenType) {
         // The same application issues and verifies the tokens, so no clock skew has to be tolerated.
         JwtTimestampValidator timestamps = new JwtTimestampValidator(Duration.ZERO);
         timestamps.setClock(clock);
         timestamps.setAllowEmptyExpiryClaim(false);
 
         // Pinning the algorithm also rejects unsigned tokens ("alg": "none").
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(signingKey(properties))
-                .macAlgorithm(MacAlgorithm.HS256)
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(key)
+                .macAlgorithm(MacAlgorithm.HS512)
                 .build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 timestamps,
@@ -61,7 +81,23 @@ public class JwtConfig {
         return decoder;
     }
 
-    private static SecretKey signingKey(JwtProperties properties) {
-        return new SecretKeySpec(properties.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    private static byte[] randomKey() {
+        byte[] key = new byte[KEY_BYTES];
+        SECURE_RANDOM.nextBytes(key);
+        return key;
+    }
+
+    /** Only the length can be checked. Whether the key is really random is up to whoever created it. */
+    private static byte[] decodeKey(String secret) {
+        byte[] key;
+        try {
+            key = Base64.getDecoder().decode(secret);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException(INVALID_SECRET, exception);
+        }
+        if (key.length < KEY_BYTES) {
+            throw new IllegalStateException(INVALID_SECRET);
+        }
+        return key;
     }
 }

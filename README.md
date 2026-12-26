@@ -32,7 +32,13 @@ SERVER_PORT=8081 ./mvnw spring-boot:run
 docker compose up --build
 ```
 
-If port 8080 is taken, set `APP_PORT`. The data survives a restart, but every start uses a new random secret for the tokens, so everybody has to log in again. To avoid that, set `JWT_SECRET` to a value of at least 32 bytes. `docker compose down --volumes` removes everything again.
+If port 8080 is taken, set `APP_PORT`. The data survives a restart, but every start creates a new random key for the tokens, so everybody has to log in again. To avoid that, set `JWT_SECRET` to a key of your own, at least 64 random bytes in Base64:
+
+```bash
+export JWT_SECRET=$(openssl rand -base64 64 | tr -d '\n')
+```
+
+`docker compose down --volumes` removes everything again.
 
 ### Demo users
 
@@ -182,23 +188,23 @@ Ctrl+C closes the console. The data survives a restart, and `./mvnw clean` remov
 A sample access token:
 
 ```text
-eyJraWQiOiIzZERmeUQ1aGhuRWo4UlZYU1VaSndQLTl2QU1zOVlWVHc2VnRTX1JUamVNIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJzdWIiOiJiMTg5MWNkYy1lOGY1LTQzYjAtOTFjMy03MDFhMGFiYTE2MjAiLCJyb2xlcyI6WyJDVVNUT01FUiJdLCJpc3MiOiJ0aWNrZXRpbmctcmVzZXJ2YXRpb24tYXBpIiwiZXhwIjoxNzk4MDQ3MDIwLCJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzk4MDQ2MTIwLCJqdGkiOiIwZDU5M2EzZS03NGVkLTRmNTMtODMyZC01YjMwYWZhOTdkMjkifQ.DrjAj2uz-wzzUQF2Y0Us0bSBjbpdQ4AeYwXYbOCGufk
+eyJraWQiOiJyMFo5eG4tZUY1UXNuZTJOa25uV2s3cVJuc2RQb2NYTGpLTXBuaGRQQU84IiwidHlwIjoiSldUIiwiYWxnIjoiSFM1MTIifQ.eyJzdWIiOiI0NDljMzQ0Yy02ZDViLTQxNDMtYTEzNy1kZjUxZTE5MTIxYmUiLCJyb2xlcyI6WyJDVVNUT01FUiJdLCJpc3MiOiJ0aWNrZXRpbmctcmVzZXJ2YXRpb24tYXBpIiwiZXhwIjoxNzk4MjM1NDQ1LCJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzk4MjM0NTQ1LCJqdGkiOiI2ZDdhODY5Ni1iMmMzLTQ4ZTMtOWJhNS02YmMxYjEzZmJiMzgifQ.L8mGzJZVbB_O8ZVK5J2ira7G1KdzZnr5XLSt0nlEaRLs_IjTQOwEL0yJYYTDMQL6QOwyKFTKf47f4-7S3Jm-og
 ```
 
 Decoded:
 
 ```json
-{"kid": "3dDfyD5hhnEj8RVXSUZJwP-9vAMs9YVTw6VtS_RTjeM", "typ": "JWT", "alg": "HS256"}
+{"kid": "r0Z9xn-eF5Qsne2NknnWk7qRnsdPocXLjKMpnhdPAO8", "typ": "JWT", "alg": "HS512"}
 {
-  "sub": "b1891cdc-e8f5-43b0-91c3-701a0aba1620",
+  "sub": "449c344c-6d5b-4143-a137-df51e19121be",
   "roles": [
     "CUSTOMER"
   ],
   "iss": "ticketing-reservation-api",
-  "exp": 1798047020,
+  "exp": 1798235445,
   "token_type": "access",
-  "iat": 1798046120,
-  "jti": "0d593a3e-74ed-4f53-832d-5b30afa97d29"
+  "iat": 1798234545,
+  "jti": "6d7a8696-b2c3-48e3-9ba5-6bc1b13fbb38"
 }
 ```
 
@@ -264,7 +270,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 ./mvnw verify
 ```
 
-Runs 426 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+Runs 434 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
 
 - **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit, ending a session against refreshing it. Each of these tests was checked by removing the protection and watching it fail. To see it yourself with parallel HTTP requests, follow the [manual tests](docs/manual-tests.md).
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.
@@ -285,7 +291,7 @@ GitHub Actions runs both, and starts the Docker setup, on every push to `main` a
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `postgres` for PostgreSQL | H2 in memory |
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Database of the `postgres` profile | none, required there |
-| `JWT_SECRET` | At least 32 bytes | random at every start, also with `docker compose`; otherwise required with `postgres` |
+| `JWT_SECRET` | Key for signing tokens: at least 64 random bytes in Base64, or `random` for a new key at every start | `random`, also with `docker compose`; otherwise required with `postgres` |
 | `SEED_DEMO_USERS` | Demo users with the `postgres` profile | `false` |
 | `SERVER_PORT` | HTTP port | `8080` |
 | `SERVER_ADDRESS` | Address to listen on; `0.0.0.0` accepts connections from other computers | `127.0.0.1`, in the Docker image `0.0.0.0` |

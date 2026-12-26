@@ -27,8 +27,8 @@ services:
       DB_URL: jdbc:postgresql://database:5432/ticketing
       DB_USERNAME: ticketing
       DB_PASSWORD: ${DB_PASSWORD:-local-only}
-      # Without a value, Spring creates a random secret at every start ("$$" is a literal "$" for Compose).
-      JWT_SECRET: "${JWT_SECRET:-$${random.uuid}$${random.uuid}}"
+      # "random" lets the application create a new key at every start.
+      JWT_SECRET: ${JWT_SECRET:-random}
       SEED_DEMO_USERS: "true"
 
 volumes:

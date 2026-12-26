@@ -60,9 +60,9 @@ app:
   security:
     jwt:
       issuer: ticketing-reservation-api
-      # Without JWT_SECRET every start uses a new random secret. That suits the in-memory database: a restart deletes
-      # all users, and their tokens become invalid with them.
-      secret: ${JWT_SECRET:${random.uuid}${random.uuid}}
+      # "random" creates a new key at every start. That suits the in-memory database: a restart deletes all users, and
+      # their tokens become invalid with them.
+      secret: ${JWT_SECRET:random}
       access-token-ttl: 15m
       # Counted from the login: refreshing replaces the token but does not extend the session.
       refresh-token-ttl: 7d

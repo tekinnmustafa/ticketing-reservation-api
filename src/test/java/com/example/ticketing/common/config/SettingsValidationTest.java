@@ -13,7 +13,7 @@ import org.springframework.boot.context.properties.bind.validation.BindValidatio
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-/** A wrong lifetime does not cause errors, only wrong behaviour, so it has to be noticed at the start. */
+/** Wrong settings do not cause errors, only wrong or unsafe behaviour, so they have to be noticed at the start. */
 class SettingsValidationTest {
 
     private final ApplicationContextRunner application = new ApplicationContextRunner()
@@ -23,6 +23,13 @@ class SettingsValidationTest {
     @Test
     void acceptsTheDefaults() {
         application.run(context -> assertThat(context).hasNotFailed());
+    }
+
+    @Test
+    void refusesToStartWithAnEmptySecret() {
+        application
+                .withPropertyValues("app.security.jwt.secret=")
+                .run(context -> assertThat(context).getFailure().hasRootCauseInstanceOf(BindValidationException.class));
     }
 
     @ParameterizedTest

@@ -15,9 +15,16 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.UUID;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class TokenServiceTest {
@@ -26,7 +33,11 @@ class TokenServiceTest {
     private static final Duration ACCESS_TTL = Duration.ofMinutes(15);
     private static final Duration REFRESH_TTL = Duration.ofDays(7);
 
-    private final JwtProperties properties = propertiesWithSecret("a".repeat(32));
+    private static final JwtProperties PROPERTIES =
+            new JwtProperties("ticketing-reservation-api", "random", ACCESS_TTL, REFRESH_TTL);
+    private static final JwtConfig CONFIG = new JwtConfig();
+
+    private final SecretKey key = CONFIG.jwtSigningKey(PROPERTIES);
     private final User user = userWithId(UUID.randomUUID());
     private final RefreshToken refreshToken = refreshTokenWithId(UUID.randomUUID());
 
@@ -84,12 +95,28 @@ class TokenServiceTest {
 
     @Test
     void rejectsTokensSignedWithAnotherKey() {
-        JwtProperties attacker = propertiesWithSecret("b".repeat(32));
-        String forged = tokenService(attacker, NOW).createRefreshToken(refreshToken);
+        SecretKey attackerKey = CONFIG.jwtSigningKey(PROPERTIES);
+        String forged = tokenService(attackerKey, NOW).createRefreshToken(refreshToken);
         TokenService tokenService = tokenServiceAt(NOW);
 
         assertThatExceptionOfType(UnauthorizedException.class)
                 .isThrownBy(() -> tokenService.readRefreshTokenId(forged));
+    }
+
+    @Test
+    void rejectsTokensSignedWithAnotherAlgorithm() {
+        String token = tokenServiceAt(NOW).createAccessToken(user, NOW);
+        Jwt jwt = decodeAccessToken(token, NOW);
+        JwtClaimsSet sameClaims =
+                JwtClaimsSet.builder().claims(claims -> claims.putAll(jwt.getClaims())).build();
+        JwtEncoder weakerEncoder = NimbusJwtEncoder.withSecretKey(new SecretKeySpec(key.getEncoded(), "HmacSHA256"))
+                .algorithm(MacAlgorithm.HS256)
+                .build();
+        String weakerToken =
+                weakerEncoder.encode(JwtEncoderParameters.from(sameClaims)).getTokenValue();
+
+        assertThat(jwt.getHeaders()).containsEntry("alg", "HS512");
+        assertThatExceptionOfType(JwtException.class).isThrownBy(() -> decodeAccessToken(weakerToken, NOW));
     }
 
     @Test
@@ -101,25 +128,20 @@ class TokenServiceTest {
     }
 
     private TokenService tokenServiceAt(Instant now) {
-        return tokenService(properties, now);
+        return tokenService(key, now);
     }
 
-    private static TokenService tokenService(JwtProperties properties, Instant now) {
-        JwtConfig config = new JwtConfig();
+    private static TokenService tokenService(SecretKey key, Instant now) {
         return new TokenService(
-                config.jwtEncoder(properties), config.refreshTokenDecoder(properties, clockAt(now)), properties);
+                CONFIG.jwtEncoder(key), CONFIG.refreshTokenDecoder(PROPERTIES, key, clockAt(now)), PROPERTIES);
     }
 
     private Jwt decodeAccessToken(String token, Instant now) {
-        return new JwtConfig().accessTokenDecoder(properties, clockAt(now)).decode(token);
+        return CONFIG.accessTokenDecoder(PROPERTIES, key, clockAt(now)).decode(token);
     }
 
     private static Clock clockAt(Instant now) {
         return Clock.fixed(now, ZoneOffset.UTC);
-    }
-
-    private static JwtProperties propertiesWithSecret(String secret) {
-        return new JwtProperties("ticketing-reservation-api", secret, ACCESS_TTL, REFRESH_TTL);
     }
 
     private static User userWithId(UUID id) {

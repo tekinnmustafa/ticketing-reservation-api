@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
 public class TokenService {
 
     private static final JwsHeader HEADER =
-            JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
+            JwsHeader.with(MacAlgorithm.HS512).type("JWT").build();
 
     private final JwtEncoder encoder;
     private final JwtDecoder refreshTokenDecoder;

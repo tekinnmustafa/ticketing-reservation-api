@@ -41,7 +41,7 @@ class AuthServiceTest {
     private static final Instant NOW = Instant.parse("2030-01-01T00:00:00Z");
     private static final String DUMMY_HASH = "dummy-hash";
     private static final JwtProperties PROPERTIES =
-            new JwtProperties("issuer", "x".repeat(32), Duration.ofMinutes(15), Duration.ofDays(7));
+            new JwtProperties("issuer", "random", Duration.ofMinutes(15), Duration.ofDays(7));
 
     @Mock
     private UserRepository users;
