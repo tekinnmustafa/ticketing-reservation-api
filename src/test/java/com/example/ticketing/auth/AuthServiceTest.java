@@ -19,6 +19,7 @@ import com.example.ticketing.common.security.JwtProperties;
 import com.example.ticketing.user.Role;
 import com.example.ticketing.user.User;
 import com.example.ticketing.user.UserRepository;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,9 +27,13 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -155,8 +160,7 @@ class AuthServiceTest {
 
     @Test
     void reportsAConflictIfAnotherRequestRegistersTheEmailFirst() {
-        when(users.existsByEmail("ada@example.com")).thenReturn(false);
-        when(users.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_users_email"));
+        when(users.saveAndFlush(any())).thenThrow(violationOf(ConstraintKind.UNIQUE));
         RegisterRequest request = new RegisterRequest("ada@example.com", "password", null);
 
         assertThatExceptionOfType(ConflictException.class)
@@ -164,6 +168,25 @@ class AuthServiceTest {
                 .returns(ErrorCode.EMAIL_ALREADY_REGISTERED, ConflictException::getCode);
 
         verify(audit, never()).log(any(), eq(AuditAction.USER_REGISTERED), any(), any());
+    }
+
+    /** Otherwise the client would be told something wrong, and the real cause would not be logged. */
+    @ParameterizedTest
+    @EnumSource(value = ConstraintKind.class, mode = EnumSource.Mode.EXCLUDE, names = "UNIQUE")
+    void otherDatabaseErrorsAreNotMistakenForARegisteredEmail(ConstraintKind kind) {
+        DataIntegrityViolationException violation = violationOf(kind);
+        when(users.saveAndFlush(any())).thenThrow(violation);
+        RegisterRequest request = new RegisterRequest("ada@example.com", "password", null);
+
+        assertThatExceptionOfType(DataIntegrityViolationException.class)
+                .isThrownBy(() -> authService.register(request))
+                .isSameAs(violation);
+    }
+
+    private static DataIntegrityViolationException violationOf(ConstraintKind kind) {
+        SQLException reason = new SQLException("rejected by the database");
+        return new DataIntegrityViolationException(
+                "could not execute statement", new ConstraintViolationException("insert", reason, kind, null));
     }
 
     private RefreshToken presentRefreshToken(Instant endOfSession) {

@@ -1,5 +1,6 @@
 package com.example.ticketing.idempotency;
 
+import com.example.ticketing.common.error.DatabaseErrors;
 import com.example.ticketing.common.error.ErrorCode;
 import com.example.ticketing.common.error.UnprocessableException;
 import java.nio.charset.StandardCharsets;
@@ -10,8 +11,6 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.function.Supplier;
-import org.hibernate.exception.ConstraintViolationException;
-import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
@@ -93,13 +92,8 @@ public class IdempotencyExecutor {
         try {
             return keys.saveAndFlush(key);
         } catch (DataIntegrityViolationException exception) {
-            throw isDuplicate(exception) ? new KeyTakenException(exception) : exception;
+            throw DatabaseErrors.isDuplicate(exception) ? new KeyTakenException(exception) : exception;
         }
-    }
-
-    private static boolean isDuplicate(DataIntegrityViolationException exception) {
-        return exception.getCause() instanceof ConstraintViolationException violation
-                && violation.getKind() == ConstraintKind.UNIQUE;
     }
 
     private <T> Optional<IdempotentResult<T>> findEarlierResult(

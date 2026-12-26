@@ -4,6 +4,7 @@ import com.example.ticketing.audit.AuditAction;
 import com.example.ticketing.audit.AuditResourceType;
 import com.example.ticketing.audit.AuditService;
 import com.example.ticketing.common.error.ConflictException;
+import com.example.ticketing.common.error.DatabaseErrors;
 import com.example.ticketing.common.error.ErrorCode;
 import com.example.ticketing.common.error.UnauthorizedException;
 import com.example.ticketing.common.security.JwtProperties;
@@ -53,12 +54,11 @@ public class AuthService {
 
     @Transactional
     public UserResponse register(RegisterRequest request) {
-        String email = User.normalizeEmail(request.email());
-        if (users.existsByEmail(email)) {
+        if (users.existsByEmail(request.email())) {
             throw emailAlreadyRegistered();
         }
         User user = new User(
-                email,
+                request.email(),
                 passwordEncoder.encode(request.password()),
                 Set.of(request.role().toRole()),
                 clock.instant());
@@ -66,7 +66,7 @@ public class AuthService {
             users.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
             // A concurrent request registered the email after the check above; the unique constraint caught it.
-            throw emailAlreadyRegistered();
+            throw DatabaseErrors.isDuplicate(exception) ? emailAlreadyRegistered() : exception;
         }
         recordAction(user.getId(), AuditAction.USER_REGISTERED);
         return UserResponse.from(user);

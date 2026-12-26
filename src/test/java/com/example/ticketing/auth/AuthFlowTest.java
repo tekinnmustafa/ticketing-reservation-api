@@ -94,6 +94,27 @@ class AuthFlowTest {
     }
 
     @Test
+    void registersTheEmailWithoutSurroundingSpaces() throws Exception {
+        register("  " + email + " ", PASSWORD)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value(email));
+    }
+
+    /** In lower case, "İ" becomes two characters, so this email fits into the column only as it was sent. */
+    @Test
+    void rejectsAnEmailThatIsTooLongInLowerCase() throws Exception {
+        String label = "a".repeat(60) + ".";
+        String tooLong = "İ".repeat(30) + "@" + label.repeat(3) + "a".repeat(36) + ".com";
+        assertThat(tooLong).hasSize(254);
+
+        register(tooLong, PASSWORD)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors[0].field").value("email"))
+                .andExpect(jsonPath("$.errors[0].message").value("size must be between 0 and 254"));
+    }
+
+    @Test
     void rejectsInvalidRegistrations() throws Exception {
         register("not-an-email", "short")
                 .andExpect(status().isBadRequest())
