@@ -4,18 +4,23 @@ import com.example.ticketing.common.ratelimit.RateLimitExceededException;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Map;
+import org.hibernate.TransactionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.NestedRuntimeException;
 import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -80,12 +85,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ResponseEntity<ProblemDetail> handleConcurrencyFailure(ConcurrencyFailureException exception) {
         LOG.warn("Request gave up because of concurrent changes: {}", exception.getMessage());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .header(HttpHeaders.RETRY_AFTER, "1")
-                .body(countedProblem(
-                        HttpStatus.SERVICE_UNAVAILABLE,
-                        ErrorCode.TEMPORARILY_UNAVAILABLE,
-                        "Too many simultaneous changes; please try again"));
+        return temporarilyUnavailable(1, "Too many simultaneous changes; please try again");
+    }
+
+    /**
+     * The database cannot be reached, or all connections stayed in use for too long. If the connection broke during a
+     * commit, nobody knows whether the change was saved. That is why reservations have an idempotency key.
+     */
+    @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})
+    ResponseEntity<ProblemDetail> handleDatabaseUnavailable(NestedRuntimeException exception) {
+        // Without the stack trace: during an outage, every request ends up here.
+        LOG.error("Database unavailable: {}", exception.getMostSpecificCause().getMessage());
+        return temporarilyUnavailable(5, "The service is temporarily unavailable; please try again");
+    }
+
+    /** When a connection breaks, the rollback fails as well, and Spring only reports the failed rollback. */
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> handleJpaSystemException(JpaSystemException exception) {
+        return exception.getCause() instanceof TransactionException
+                ? handleDatabaseUnavailable(exception)
+                : ResponseEntity.internalServerError().body(handleUnexpectedException(exception));
     }
 
     @ExceptionHandler
@@ -150,6 +169,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             }
         }
         return super.createResponseEntity(body, headers, status, request);
+    }
+
+    private ResponseEntity<ProblemDetail> temporarilyUnavailable(int retryAfterSeconds, String detail) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds))
+                .body(countedProblem(
+                        HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.TEMPORARILY_UNAVAILABLE, detail));
     }
 
     private ProblemDetail countedProblem(HttpStatusCode status, ErrorCode code, String detail) {

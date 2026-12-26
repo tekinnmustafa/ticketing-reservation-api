@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,8 +17,13 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
+import java.sql.SQLException;
+import org.hibernate.HibernateException;
+import org.hibernate.TransactionException;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.orm.jpa.JpaSystemException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,6 +61,26 @@ class GlobalExceptionHandlerTest {
         mvc.perform(get("/unexpected"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(content().string(not(containsString("secret"))));
+    }
+
+    /** What Spring reports when PostgreSQL is stopped during a transaction. */
+    @Test
+    void asksToTryAgainWhenTheConnectionWasLost() throws Exception {
+        mvc.perform(get("/connection-lost"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "5"))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("TEMPORARILY_UNAVAILABLE"))
+                .andExpect(content().string(not(containsString("JDBC"))));
+    }
+
+    @Test
+    void doesNotAskToTryAgainAfterOtherDatabaseErrors() throws Exception {
+        mvc.perform(get("/database-error"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER))
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(content().string(not(containsString("secret"))));
     }
@@ -121,6 +147,17 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/unexpected")
         void unexpected() {
             throw new IllegalStateException("secret internal detail");
+        }
+
+        @GetMapping("/connection-lost")
+        void connectionLost() {
+            throw new JpaSystemException(new TransactionException(
+                    "Unable to rollback against JDBC Connection", new SQLException("Connection is closed")));
+        }
+
+        @GetMapping("/database-error")
+        void databaseError() {
+            throw new JpaSystemException(new HibernateException("secret internal detail"));
         }
 
         @PostMapping("/body")
