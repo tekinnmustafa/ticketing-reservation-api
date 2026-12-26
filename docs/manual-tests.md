@@ -295,6 +295,7 @@ A test only proves something if it fails without the protection. These lines can
 ## See also
 
 - The [performance tests](performance-tests.md) send thousands of reservations and show where the application becomes slow.
+- The [failure tests](failure-tests.md) use two instances, kill one of them and stop the database.
 - The [design decisions](../README.md#design-decisions) explain why the application works this way.
 - [`ReservationConcurrencyTest`](../src/test/java/com/example/ticketing/reservation/ReservationConcurrencyTest.java), [`IdempotentReservationTest`](../src/test/java/com/example/ticketing/idempotency/IdempotentReservationTest.java) and [`AuthFlowTest`](../src/test/java/com/example/ticketing/auth/AuthFlowTest.java) are the automated versions of these tests.
 - One case cannot be triggered from outside: a failure in the middle of a reservation. [`ReservationRollbackTest`](../src/test/java/com/example/ticketing/idempotency/ReservationRollbackTest.java) checks that nothing is left behind.

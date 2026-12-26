@@ -291,6 +291,7 @@ The [performance tests](docs/performance-tests.md) let up to 150 users reserve a
 
 - On one computer, a single event sells about 2,000 seats per second, and ten events together about 6,000. The row lock sets the limit: four times as many database connections did not sell faster.
 - During such a rush the public search becomes slower as well, because it shares the database connections with the reservations.
+- With two instances on one database, nothing was oversold, lost or saved twice, not even when one of them was killed under load. If the database is down, requests get a `503` within about 5 seconds, and the application recovers by itself. The [failure tests](docs/failure-tests.md) show the details.
 
 ## Configuration
 
