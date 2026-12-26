@@ -255,7 +255,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 | Who sees, confirms or cancels a reservation? | The customer who reserved, or an ADMIN |
 | Confirming or cancelling twice? | 200 with the same result; confirming a cancelled reservation is a 409 |
 | Confirming after the 15 minutes? | 409, even if the job that releases the seats has not run yet |
-| Confirming or cancelling after the event has started? | Possible; only new reservations and changes to the event end with its start |
+| Confirming or cancelling after the event has started? | Possible; only new reservations and changes to a published event end with its start |
 | Moving an event that has sold seats? | Possible until it starts, because events do get postponed. The audit log shows who did it |
 | How many seats can one customer take? | As many as are free, unless the organizer sets the optional `maxSeatsPerCustomer`, which cannot be greater than the capacity. Lowering it later only affects new reservations |
 | Can somebody register as ADMIN? | No, only as CUSTOMER or ORGANIZER |
@@ -270,7 +270,7 @@ Roles are checked on the controllers, ownership in the services. Entities enforc
 ./mvnw verify
 ```
 
-Runs 449 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
+Runs 450 tests in about 20 seconds, checks the coverage (required: 90% of all lines and 70% of every class) and runs SpotBugs with Find Security Bugs. The coverage report is in `target/site/jacoco/index.html`.
 
 - **Concurrency:** 50 threads for 10 seats, the same key 20 times at once, confirming against cancelling, selling against reducing the capacity, one customer against the seat limit, ending a session against refreshing it. Each of these tests was checked by removing the protection and watching it fail. To see it yourself with parallel HTTP requests, follow the [manual tests](docs/manual-tests.md).
 - **Security:** every endpoint with every role. An endpoint that is missing in this [matrix](src/test/java/com/example/ticketing/common/security/AccessMatrixTest.java) fails the build.

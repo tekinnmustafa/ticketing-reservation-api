@@ -50,13 +50,25 @@ class EventTest {
     }
 
     @Test
-    void cannotBeChangedFromTheMomentItStarts() {
+    void aPublishedEventCannotBeChangedFromTheMomentItStarts() {
         Instant newEnd = STARTS_AT.plusSeconds(1);
+        event.publish(BEFORE_START);
 
         assertThatExceptionOfType(ConflictException.class)
                 .isThrownBy(() -> event.update("New", "New", STARTS_AT, newEnd, STARTS_AT))
                 .returns(ErrorCode.EVENT_ALREADY_STARTED, ConflictException::getCode);
         assertThat(event.getTitle()).isEqualTo("Concert");
+    }
+
+    /** Otherwise it could never be published any more. */
+    @Test
+    void aDraftCanBeMovedEvenIfItsStartHasPassed() {
+        Instant newStart = STARTS_AT.plus(Duration.ofDays(7));
+
+        event.update("Concert", "Main Hall", newStart, newStart.plusSeconds(1), STARTS_AT);
+        event.publish(STARTS_AT);
+
+        assertThat(event.isPublished()).isTrue();
     }
 
     @Test

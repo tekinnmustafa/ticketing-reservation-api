@@ -73,7 +73,7 @@ public class Event {
     }
 
     public void update(String newTitle, String newVenue, Instant newStartsAt, Instant newEndsAt, Instant now) {
-        if (hasStarted(now)) {
+        if (published && hasStarted(now)) {
             throw new ConflictException(ErrorCode.EVENT_ALREADY_STARTED, "An event that has started cannot be changed");
         }
         this.title = newTitle;
