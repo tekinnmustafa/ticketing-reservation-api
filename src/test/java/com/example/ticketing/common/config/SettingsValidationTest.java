@@ -40,6 +40,7 @@ class SettingsValidationTest {
                 "app.reservation.pending-ttl",
                 "app.reservation.expiry-check-interval",
                 "app.idempotency.ttl",
+                "app.cleanup-interval",
             })
     void refusesToStartWithoutAPositiveLifetime(String property) {
         for (String value : new String[] {"0s", "-1m"}) {
@@ -51,6 +52,11 @@ class SettingsValidationTest {
         }
     }
 
-    @EnableConfigurationProperties({JwtProperties.class, ReservationProperties.class, IdempotencyProperties.class})
+    @EnableConfigurationProperties({
+        JwtProperties.class,
+        ReservationProperties.class,
+        IdempotencyProperties.class,
+        CleanupProperties.class
+    })
     static class Settings {}
 }
