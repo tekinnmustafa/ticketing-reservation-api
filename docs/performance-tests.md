@@ -48,26 +48,34 @@ This is the price of the [row lock](adr/0001-prevent-overselling-with-a-row-lock
 
 ## A very large event
 
-Here, 100 clients reserve one seat after the other for five seconds, while three others use the public search. The database is the same large one. The events differ only in the number of active reservations they already have.
+Here, 100 clients keep reserving single seats, while three others use the public search. The database is the same large one. The events differ only in the number of active reservations they already have.
 
 | Active reservations | Reservations per second | With a counter (prototype) |
 |---|---|---|
-| none | 1,500 | 1,800 |
-| 10,000 | 1,000 | not measured |
-| 50,000 | 430 | not measured |
-| 100,000 | **240** | **2,900** |
+| none | 2,230 | 2,960 |
+| 10,000 | 990 | 2,500 |
+| 50,000 | 410 | 2,860 |
+| 100,000 | **230** | **2,960** |
 
-- **The more an event has sold, the slower it sells.** For a venue with a few thousand seats this hardly matters. For a full stadium it does.
+- **The more an event has sold, the slower it sells.** With a few thousand reservations it still handles more than 1,000 per second. For a full stadium, the counter would make a clear difference.
 - **It still does not oversell.** With about 100,000 active reservations and 50 seats left, 200 simultaneous requests sold exactly 50 seats, five times in a row.
 
 ### What would help
 
 Neither of the two is part of the application. They were tried in a copy of it.
 
-- **A counter of occupied seats** makes the speed independent of the number of reservations. In return, cancelling and expiring would have to update it as well, and a mistake there would make it silently wrong. That is why the seats are [added up](adr/0001-prevent-overselling-with-a-row-lock.md) as long as that is fast enough.
-- **At most five reservations at the same time** leave the other five connections to everybody else. During the rush, the median of the search went from 36 to 1.3 ms, and the event sold about as fast as before. The reservations wait for each other anyway.
+**A counter of occupied seats** makes the speed independent of the number of reservations. In return, cancelling and expiring would have to update it as well, and a mistake there would make it silently wrong. That is why the seats are [added up](adr/0001-prevent-overselling-with-a-row-lock.md) as long as that is fast enough. A special index with only the active reservations and their seats is no substitute: it made the largest event about a third faster, because the database still has to read all of them.
 
-A special index is not enough. With only the active reservations and their seats in it, the event with 100,000 reservations went from 249 to 328 per second, because the database still has to read all of them.
+**A limit on parallel reservations** keeps some of the ten connections free for everybody else. A request waits for its turn before it takes a connection.
+
+| Events on sale | No limit | At most 5 at once | At most 8 at once |
+|---|---|---|---|
+| 1 | 2,230 per second | 2,160 | 2,240 |
+| 10 | 6,300 per second | 5,410 | 6,280 |
+| 100 | 8,130 per second | 5,680 | 7,080 |
+| Search, median | 8 to 26 ms | about 1 ms | about 1 ms |
+
+With one event, the limit costs nothing, because its reservations wait for each other anyway. With many events, a limit that is too low leaves connections unused that could have done real work.
 
 ## How it was measured
 
@@ -79,10 +87,18 @@ A special index is not enough. With only the active reservations and their seats
 | Settings | Rate limit for reservations raised, otherwise the defaults |
 | Order | One warm-up run after every start, then the tests one after the other, repeated in three rounds |
 
-- Real users do not wait for each other, and they are not on the same computer as the server. The results show where the limits are, not what a production system would reach.
 - The percentiles include every request. The HTML report of JMeter only looks at the last 20,000 of each row, so it shows slightly higher times for test 4.
-- The numbers for the very large event come from a small test client that is not part of this repository, with one to three runs per value. PostgreSQL had 1 GB of shared buffers there instead of the default 128 MB. They cannot be compared directly with the first table.
+- The numbers for the very large event and for the limit come from a small test client that is not part of this repository, so they cannot be compared directly with the first table. Each one is the median of three runs of about three seconds, in alternating order and after a warm-up. The special index was only tried once, and with more memory for PostgreSQL.
 - All users share one customer account. That makes no difference here, because the lock belongs to the event.
+
+## What these tests do not show
+
+- **More data.** The largest database had about 1.5 million reservations and 500,000 events. What happens when the indexes no longer fit into memory was not tried.
+- **Long-lasting load.** Every measurement took seconds, not hours.
+- **A real network.** The clients, the application and the database share one computer, and all the load tests here use a single instance.
+- **Real customers.** They arrive at different times and do not wait for each other.
+
+The results show where the limits are, not what a production system would reach. Everything beyond that is an estimate and has to be measured again with a realistic load.
 
 ## Run it yourself
 
