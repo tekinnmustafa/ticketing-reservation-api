@@ -3,8 +3,11 @@ package com.example.ticketing.persistence;
 import static com.example.ticketing.support.ReservationRequests.IDEMPOTENCY_KEY;
 import static com.example.ticketing.support.ReservationRequests.reservationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.http.HttpHeaders.RETRY_AFTER;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.example.ticketing.event.Event;
 import com.example.ticketing.reservation.ReservationRepository;
@@ -17,9 +20,13 @@ import java.sql.Connection;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 
@@ -47,6 +54,9 @@ class ConnectionTimeoutTest {
     @Autowired
     private TestEvents testEvents;
 
+    @MockitoSpyBean
+    private PasswordEncoder passwordEncoder;
+
     @Test
     void aRequestThatGetsNoConnectionIsAskedToTryAgain() throws Exception {
         Event event = testEvents.published(testUsers.create(Role.ORGANIZER), 10);
@@ -60,10 +70,41 @@ class ConnectionTimeoutTest {
 
             assertTemporarilyUnavailable(responseTo(reservation));
             assertTemporarilyUnavailable(responseTo(get("/api/events/public")));
+            assertTemporarilyUnavailable(responseTo(authRequest("login", newAccount())));
         }
 
         assertThat(reservations.occupiedSeats(event.getId())).isZero();
         assertThat(responseTo(reservation).getStatus()).isEqualTo(201);
+    }
+
+    /** BCrypt is slow on purpose. Many logins at once must not block everybody else meanwhile. */
+    @Test
+    void passwordsAreHashedWithoutHoldingAConnection() throws Exception {
+        doAnswer(this::hashWhileOthersUseEveryConnection).when(passwordEncoder).encode(any());
+        doAnswer(this::hashWhileOthersUseEveryConnection).when(passwordEncoder).matches(any(), any());
+        String account = newAccount();
+
+        assertThat(responseTo(authRequest("register", account)).getStatus()).isEqualTo(201);
+        assertThat(responseTo(authRequest("login", account)).getStatus()).isEqualTo(200);
+    }
+
+    /** Gets both connections only if the request itself does not hold one. */
+    private Object hashWhileOthersUseEveryConnection(InvocationOnMock hashing) throws Throwable {
+        try (Connection first = dataSource.getConnection();
+                Connection second = dataSource.getConnection()) {
+            assertThat(first).isNotSameAs(second);
+            return hashing.callRealMethod();
+        }
+    }
+
+    private static String newAccount() {
+        return "{\"email\": \"%s@example.com\", \"password\": \"long-enough\"}".formatted(UUID.randomUUID());
+    }
+
+    private static RequestBuilder authRequest(String endpoint, String json) {
+        return post("/api/auth/" + endpoint)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json);
     }
 
     private MockHttpServletResponse responseTo(RequestBuilder request) throws Exception {

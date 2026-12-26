@@ -77,6 +77,19 @@ Neither of the two is part of the application. They were tried in a copy of it.
 
 With one event, the limit costs nothing, because its reservations wait for each other anyway. With many events, a limit that is too low leaves connections unused that could have done real work.
 
+## Many logins at once
+
+When a sale opens, many people also log in. BCrypt is slow on purpose: checking one password takes about 60 ms of computing time. Originally that happened inside the transaction, so ten logins were enough to occupy all ten database connections, and everybody else had to wait for one. Now the transaction only starts after the password has been checked.
+
+| 60 users who keep logging in | Search, median | Search, P95 | Reservation, median | Logins per second | Waiting for a connection |
+|---|---|---|---|---|---|
+| Password checked inside the transaction | 328 ms | 331 ms | 589 ms | 181 | 50 |
+| **Password checked before the transaction** | **2 ms** | **15 ms** | **3 ms** | **288** | **3** |
+
+- Without any logins, the search took 1.4 ms and a reservation 2.5 ms.
+- The rate limit does not prevent such a rush, because it counts every address separately.
+- With fewer processors, the logins compete with everybody else for computing time. In a single run with two processors and 30 such users, the search took about 80 ms, compared with 770 ms before.
+
 ## How it was measured
 
 | | |
@@ -84,12 +97,12 @@ With one event, the limit costs nothing, because its reservations wait for each 
 | Computer | Apple M5 Pro, 18 cores, 24 GB, macOS 26.4. The application, the database and JMeter share it |
 | Software | Java 21.0.12, PostgreSQL 18.7 with its default settings, JMeter 5.6.3 |
 | Load | All users start at once, without a ramp-up. Each one sends the next request as soon as the last is answered |
-| Settings | Rate limit for reservations raised, otherwise the defaults |
+| Settings | Rate limits raised, otherwise the defaults |
 | Order | One warm-up run after every start, then the tests one after the other, repeated in three rounds |
 
 - The percentiles include every request. The HTML report of JMeter only looks at the last 20,000 of each row, so it shows slightly higher times for test 4.
-- The numbers for the very large event and for the limit come from a small test client that is not part of this repository, so they cannot be compared directly with the first table. Each one is the median of three runs of about three seconds, in alternating order and after a warm-up. The special index was only tried once, and with more memory for PostgreSQL.
-- All users share one customer account. That makes no difference here, because the lock belongs to the event.
+- The numbers for the very large event, the limit and the logins come from a small test client that is not part of this repository, so they cannot be compared directly with the first table. Each one is the median of three runs of three to six seconds, in alternating order and after a warm-up. The special index was only tried once, and with more memory for PostgreSQL. The run with two processors used H2 in a Docker container.
+- All users who reserve share one customer account. That makes no difference here, because the lock belongs to the event. In the login test, everybody has their own.
 
 ## What these tests do not show
 

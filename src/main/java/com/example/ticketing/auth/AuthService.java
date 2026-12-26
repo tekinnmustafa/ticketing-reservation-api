@@ -18,7 +18,9 @@ import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AuthService {
@@ -31,6 +33,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService audit;
     private final JwtProperties jwtProperties;
+    private final TransactionTemplate transaction;
     private final Clock clock;
     private final String hashForUnknownUsers;
 
@@ -41,6 +44,7 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             AuditService audit,
             JwtProperties jwtProperties,
+            PlatformTransactionManager transactionManager,
             Clock clock) {
         this.users = users;
         this.refreshTokens = refreshTokens;
@@ -48,11 +52,12 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.audit = audit;
         this.jwtProperties = jwtProperties;
+        this.transaction = new TransactionTemplate(transactionManager);
         this.clock = clock;
         this.hashForUnknownUsers = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional
+    /** The transaction only starts when the password has been hashed, for the same reason as in {@link #login}. */
     public UserResponse register(RegisterRequest request) {
         if (users.existsByEmail(request.email())) {
             throw emailAlreadyRegistered();
@@ -62,6 +67,10 @@ public class AuthService {
                 passwordEncoder.encode(request.password()),
                 Set.of(request.role().toRole()),
                 clock.instant());
+        return transaction.execute(status -> save(user));
+    }
+
+    private UserResponse save(User user) {
         try {
             users.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
@@ -72,8 +81,10 @@ public class AuthService {
         return UserResponse.from(user);
     }
 
-    /** Commits even when it fails, because failed attempts must stay in the audit log. */
-    @Transactional(noRollbackFor = UnauthorizedException.class)
+    /**
+     * Not transactional as a whole, because BCrypt is slow on purpose. A transaction would hold its database connection
+     * meanwhile, and many logins at once would leave none for anybody else.
+     */
     public TokenResponse login(LoginRequest request) {
         Optional<User> candidate = users.findByEmail(User.normalizeEmail(request.email()));
         // Unknown emails also cost one BCrypt check. Otherwise the response time would reveal who is registered.
@@ -82,14 +93,20 @@ public class AuthService {
 
         if (candidate.isEmpty() || !passwordMatches) {
             UUID attemptedUserId = candidate.map(User::getId).orElse(null);
-            audit.log(null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, attemptedUserId);
-            throw new UnauthorizedException(ErrorCode.INVALID_CREDENTIALS, "Email or password is incorrect");
+            // Committed before the exception is thrown, because failed attempts must stay in the audit log
+            transaction.executeWithoutResult(status ->
+                    audit.log(null, AuditAction.LOGIN_FAILED, AuditResourceType.USER, attemptedUserId));
+            throw invalidCredentials();
         }
+        UUID userId = candidate.get().getId();
+        return transaction.execute(status -> startSession(userId));
+    }
 
-        User user = candidate.get();
+    private TokenResponse startSession(UUID userId) {
+        User user = users.findById(userId).orElseThrow(AuthService::invalidCredentials);
         Instant now = clock.instant();
         user.recordLogin(now);
-        recordAction(user.getId(), AuditAction.LOGIN_SUCCEEDED);
+        recordAction(userId, AuditAction.LOGIN_SUCCEEDED);
         return issueTokens(user, UUID.randomUUID(), now, now.plus(jwtProperties.refreshTokenTtl()));
     }
 
@@ -162,6 +179,10 @@ public class AuthService {
     /** For everything that known users do with their own account. */
     private void recordAction(UUID userId, AuditAction action) {
         audit.log(userId, action, AuditResourceType.USER, userId);
+    }
+
+    private static UnauthorizedException invalidCredentials() {
+        return new UnauthorizedException(ErrorCode.INVALID_CREDENTIALS, "Email or password is incorrect");
     }
 
     private static ConflictException emailAlreadyRegistered() {

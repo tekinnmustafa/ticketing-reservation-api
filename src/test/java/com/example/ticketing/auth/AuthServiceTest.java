@@ -39,6 +39,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
@@ -63,6 +64,9 @@ class AuthServiceTest {
     @Mock
     private AuditService audit;
 
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
     private AuthService authService;
 
     @BeforeEach
@@ -75,6 +79,7 @@ class AuthServiceTest {
                 passwordEncoder,
                 audit,
                 PROPERTIES,
+                transactionManager,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -108,6 +113,7 @@ class AuthServiceTest {
     void recordsTheLoginTime() {
         User user = new User("ada@example.com", "real-hash", Set.of(Role.CUSTOMER), NOW.minusSeconds(60));
         when(users.findByEmail("ada@example.com")).thenReturn(Optional.of(user));
+        when(users.findById(any())).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("right", "real-hash")).thenReturn(true);
         when(tokenService.createAccessToken(user, NOW)).thenReturn("access");
 
@@ -122,6 +128,7 @@ class AuthServiceTest {
     void aSessionStartsWithTheLogin() {
         User user = new User("ada@example.com", "real-hash", Set.of(Role.CUSTOMER), NOW);
         when(users.findByEmail("ada@example.com")).thenReturn(Optional.of(user));
+        when(users.findById(any())).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("right", "real-hash")).thenReturn(true);
 
         authService.login(new LoginRequest("ada@example.com", "right"));
