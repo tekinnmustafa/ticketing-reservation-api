@@ -19,16 +19,16 @@ import org.springframework.data.jpa.repository.QueryHints;
 public interface ReservationRepository extends JpaRepository<Reservation, UUID>, SeatOccupancy {
 
     /** PENDING seats count as taken. Otherwise more people could be promised a seat than there are seats. */
-    @Override
-    @Query("""
+    String OCCUPIED_SEATS = """
             select coalesce(sum(r.seats), 0) from Reservation r
-            where r.eventId = :eventId and r.status in (PENDING, CONFIRMED)""")
+            where r.eventId = :eventId and r.status in (PENDING, CONFIRMED)""";
+
+    @Override
+    @Query(OCCUPIED_SEATS)
     long occupiedSeats(UUID eventId);
 
     /** The part of {@link #occupiedSeats} that belongs to one customer. */
-    @Query("""
-            select coalesce(sum(r.seats), 0) from Reservation r
-            where r.eventId = :eventId and r.userId = :userId and r.status in (PENDING, CONFIRMED)""")
+    @Query(OCCUPIED_SEATS + " and r.userId = :userId")
     long occupiedSeatsOfCustomer(UUID eventId, UUID userId);
 
     Page<Reservation> findByUserId(UUID userId, Pageable page);

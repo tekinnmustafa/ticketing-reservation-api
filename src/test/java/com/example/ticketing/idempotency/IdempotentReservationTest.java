@@ -1,5 +1,7 @@
 package com.example.ticketing.idempotency;
 
+import static com.example.ticketing.support.ReservationRequests.IDEMPOTENCY_KEY;
+import static com.example.ticketing.support.ReservationRequests.reservationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
@@ -30,10 +32,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Goes through HTTP on purpose: what counts is what a client gets when it repeats a request. */
 @IntegrationTest
@@ -138,7 +138,7 @@ class IdempotentReservationTest {
     @Test
     void theKeyIsRequired() throws Exception {
         MockHttpServletResponse response =
-                mvc.perform(request(event, 1, customer)).andReturn().getResponse();
+                mvc.perform(reservationRequest(event, 1, customer)).andReturn().getResponse();
 
         assertError(400, "INVALID_REQUEST", response);
         assertThat(response.getContentAsString()).contains("Idempotency-Key");
@@ -231,16 +231,9 @@ class IdempotentReservationTest {
 
     private MockHttpServletResponse reserve(Event target, int seats, String idempotencyKey, TestUser user)
             throws Exception {
-        return mvc.perform(request(target, seats, user).header("Idempotency-Key", idempotencyKey))
+        return mvc.perform(reservationRequest(target, seats, user).header(IDEMPOTENCY_KEY, idempotencyKey))
                 .andReturn()
                 .getResponse();
-    }
-
-    private static MockHttpServletRequestBuilder request(Event target, int seats, TestUser user) {
-        return post("/api/events/" + target.getId() + "/reservations")
-                .header(AUTHORIZATION, user.bearerToken())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"seats\": %d}".formatted(seats));
     }
 
     private void saveExpiredKey() {

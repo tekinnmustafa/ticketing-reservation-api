@@ -1,5 +1,7 @@
 package com.example.ticketing.reservation;
 
+import static com.example.ticketing.support.ReservationRequests.IDEMPOTENCY_KEY;
+import static com.example.ticketing.support.ReservationRequests.reservationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -321,15 +323,11 @@ class ReservationApiTest {
     }
 
     private ResultActions reserve(Event target, int seats, TestUser user) throws Exception {
-        return reserve(target.getId(), "{\"seats\": %d}".formatted(seats), user);
+        return mvc.perform(reservationRequest(target, seats, user).header(IDEMPOTENCY_KEY, UUID.randomUUID()));
     }
 
     private ResultActions reserve(UUID eventId, String json, TestUser user) throws Exception {
-        return mvc.perform(post("/api/events/" + eventId + "/reservations")
-                .header(AUTHORIZATION, user.bearerToken())
-                .header("Idempotency-Key", UUID.randomUUID())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json));
+        return mvc.perform(reservationRequest(eventId, json, user).header(IDEMPOTENCY_KEY, UUID.randomUUID()));
     }
 
     private ResultActions read(String path, TestUser user) throws Exception {

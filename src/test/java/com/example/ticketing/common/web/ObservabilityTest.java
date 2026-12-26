@@ -1,5 +1,7 @@
 package com.example.ticketing.common.web;
 
+import static com.example.ticketing.support.ReservationRequests.IDEMPOTENCY_KEY;
+import static com.example.ticketing.support.ReservationRequests.reservationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -176,10 +178,6 @@ class ObservabilityTest {
     }
 
     private ResultActions reserve(String key) throws Exception {
-        return mvc.perform(post("/api/events/" + event.getId() + "/reservations")
-                .header(AUTHORIZATION, customer.bearerToken())
-                .header("Idempotency-Key", key)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"seats\": 1}"));
+        return mvc.perform(reservationRequest(event, 1, customer).header(IDEMPOTENCY_KEY, key));
     }
 }

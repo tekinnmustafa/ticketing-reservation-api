@@ -1,8 +1,9 @@
 package com.example.ticketing.common.ratelimit;
 
+import static com.example.ticketing.support.ReservationRequests.IDEMPOTENCY_KEY;
+import static com.example.ticketing.support.ReservationRequests.reservationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
-import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.RETRY_AFTER;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -113,10 +114,6 @@ class RateLimitTest {
     }
 
     private ResultActions reserve(Event event, TestUser user) throws Exception {
-        return mvc.perform(post("/api/events/" + event.getId() + "/reservations")
-                .header(AUTHORIZATION, user.bearerToken())
-                .header("Idempotency-Key", UUID.randomUUID())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"seats\": 1}"));
+        return mvc.perform(reservationRequest(event, 1, user).header(IDEMPOTENCY_KEY, UUID.randomUUID()));
     }
 }

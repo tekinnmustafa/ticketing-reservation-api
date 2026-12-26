@@ -1,9 +1,9 @@
 package com.example.ticketing.persistence;
 
+import static com.example.ticketing.support.ReservationRequests.IDEMPOTENCY_KEY;
+import static com.example.ticketing.support.ReservationRequests.reservationRequest;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.RETRY_AFTER;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.example.ticketing.event.Event;
 import com.example.ticketing.event.EventRepository;
@@ -18,7 +18,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -71,11 +70,7 @@ class LockTimeoutTest {
 
     private MockHttpServletResponse reserve(Event event, TestUser customer, String key) {
         try {
-            return mvc.perform(post("/api/events/" + event.getId() + "/reservations")
-                            .header(AUTHORIZATION, customer.bearerToken())
-                            .header("Idempotency-Key", key)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"seats\": 1}"))
+            return mvc.perform(reservationRequest(event, 1, customer).header(IDEMPOTENCY_KEY, key))
                     .andReturn()
                     .getResponse();
         } catch (Exception exception) {

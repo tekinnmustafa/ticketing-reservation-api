@@ -95,7 +95,7 @@ public class EventService {
      * @param ownerId optional; admins may pass any owner, organizers only themselves
      */
     public PageResponse<EventResponse> list(UUID ownerId, PageQuery page, CurrentUser user) {
-        Specification<Event> filter = EventSpecifications.ownedBy(ownerToList(ownerId, user));
+        Specification<Event> filter = eventsToList(ownerId, user);
         return PageResponse.of(events.findAll(filter, page.toPageable(BY_START)), EventResponse::from);
     }
 
@@ -108,15 +108,14 @@ public class EventService {
         return PageResponse.of(events.findAll(filter, page.toPageable(BY_START)), PublicEventResponse::from);
     }
 
-    /** Returns null, meaning every owner, only for admins who did not ask for a particular one. */
-    private static UUID ownerToList(UUID requestedOwnerId, CurrentUser user) {
+    private static Specification<Event> eventsToList(UUID requestedOwnerId, CurrentUser user) {
         if (user.isAdmin()) {
-            return requestedOwnerId;
+            return EventSpecifications.ownedBy(requestedOwnerId);
         }
         if (requestedOwnerId != null && !requestedOwnerId.equals(user.id())) {
             throw new ForbiddenException("Organizers can only list their own events");
         }
-        return user.id();
+        return EventSpecifications.ownedBy(user.id());
     }
 
     private Event lockManageableEvent(UUID eventId, CurrentUser user) {

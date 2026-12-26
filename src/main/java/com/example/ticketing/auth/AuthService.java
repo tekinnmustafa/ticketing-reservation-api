@@ -68,7 +68,7 @@ public class AuthService {
             // A concurrent request registered the email after the check above; the unique constraint caught it.
             throw emailAlreadyRegistered();
         }
-        audit.log(user.getId(), AuditAction.USER_REGISTERED, AuditResourceType.USER, user.getId());
+        recordAction(user.getId(), AuditAction.USER_REGISTERED);
         return UserResponse.from(user);
     }
 
@@ -89,7 +89,7 @@ public class AuthService {
         User user = candidate.get();
         Instant now = clock.instant();
         user.recordLogin(now);
-        audit.log(user.getId(), AuditAction.LOGIN_SUCCEEDED, AuditResourceType.USER, user.getId());
+        recordAction(user.getId(), AuditAction.LOGIN_SUCCEEDED);
         return issueTokens(user, UUID.randomUUID(), now, now.plus(jwtProperties.refreshTokenTtl()));
     }
 
@@ -102,22 +102,21 @@ public class AuthService {
      */
     @Transactional(noRollbackFor = UnauthorizedException.class)
     public TokenResponse refresh(RefreshRequest request) {
-        UUID tokenId = tokenService.readRefreshTokenId(request.refreshToken());
-        RefreshToken token = refreshTokens.findById(tokenId).orElseThrow(TokenService::invalidRefreshToken);
+        RefreshToken token = findRefreshToken(request.refreshToken());
         UUID userId = token.getUserId();
         Instant now = clock.instant();
 
-        if (!now.isBefore(token.getExpiresAt())) {
+        if (token.isExpired(now)) {
             throw TokenService.invalidRefreshToken(); // It expired after its signature and dates were checked
         }
-        if (refreshTokens.revokeIfActive(tokenId, now) == 0) {
+        if (refreshTokens.revokeIfActive(token.getId(), now) == 0) {
             endSession(token.getFamilyId(), now);
-            audit.log(userId, AuditAction.REFRESH_TOKEN_REUSED, AuditResourceType.USER, userId);
+            recordAction(userId, AuditAction.REFRESH_TOKEN_REUSED);
             throw TokenService.invalidRefreshToken();
         }
 
         User user = users.findById(userId).orElseThrow(TokenService::invalidRefreshToken);
-        audit.log(userId, AuditAction.TOKEN_REFRESHED, AuditResourceType.USER, userId);
+        recordAction(userId, AuditAction.TOKEN_REFRESHED);
         return issueTokens(user, token.getFamilyId(), now, token.getExpiresAt());
     }
 
@@ -127,11 +126,15 @@ public class AuthService {
      */
     @Transactional
     public void logout(LogoutRequest request) {
-        UUID tokenId = tokenService.readRefreshTokenId(request.refreshToken());
-        RefreshToken token = refreshTokens.findById(tokenId).orElseThrow(TokenService::invalidRefreshToken);
+        RefreshToken token = findRefreshToken(request.refreshToken());
         if (endSession(token.getFamilyId(), clock.instant())) {
-            audit.log(token.getUserId(), AuditAction.LOGGED_OUT, AuditResourceType.USER, token.getUserId());
+            recordAction(token.getUserId(), AuditAction.LOGGED_OUT);
         }
+    }
+
+    private RefreshToken findRefreshToken(String rawToken) {
+        UUID tokenId = tokenService.readRefreshTokenId(rawToken);
+        return refreshTokens.findById(tokenId).orElseThrow(TokenService::invalidRefreshToken);
     }
 
     /**
@@ -154,6 +157,11 @@ public class AuthService {
                 tokenService.createRefreshToken(refreshToken),
                 BEARER,
                 jwtProperties.accessTokenTtl().toSeconds());
+    }
+
+    /** For everything that known users do with their own account. */
+    private void recordAction(UUID userId, AuditAction action) {
+        audit.log(userId, action, AuditResourceType.USER, userId);
     }
 
     private static ConflictException emailAlreadyRegistered() {

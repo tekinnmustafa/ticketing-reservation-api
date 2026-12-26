@@ -44,6 +44,10 @@ public class RefreshToken {
         this.expiresAt = expiresAt;
     }
 
+    public boolean isExpired(Instant now) {
+        return !now.isBefore(expiresAt);
+    }
+
     public UUID getId() {
         return id;
     }
