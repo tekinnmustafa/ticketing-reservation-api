@@ -21,6 +21,6 @@ A reservation locks its event first (`SELECT ... FOR UPDATE`), then counts the o
 
 ## Consequences
 
-Reservations for the same event run one after the other; different events do not affect each other. Waiting is limited to 10 seconds, after which the client gets a 503 with `Retry-After`.
+Reservations for the same event run one after the other; different events have different locks. They do share the database connections, so a rush on one event slows down other requests as well ([measured](../manual-tests.md#10-a-rush-on-one-event)). Waiting is limited to 10 seconds, after which the client gets a 503 with `Retry-After`.
 
 On PostgreSQL, 50 parallel requests for 10 seats sell exactly 10. In a trial without the lock they sold up to 18, and with the lock but `REPEATABLE_READ` 19.
