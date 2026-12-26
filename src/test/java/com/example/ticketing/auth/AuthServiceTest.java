@@ -143,9 +143,10 @@ class AuthServiceTest {
     @Test
     void nothingIsIssuedOnceTheSessionIsOver() {
         presentRefreshToken(NOW);
+        RefreshRequest request = new RefreshRequest("raw");
 
         assertThatExceptionOfType(UnauthorizedException.class)
-                .isThrownBy(() -> authService.refresh(new RefreshRequest("raw")))
+                .isThrownBy(() -> authService.refresh(request))
                 .returns(ErrorCode.INVALID_REFRESH_TOKEN, UnauthorizedException::getCode);
 
         verify(refreshTokens, never()).save(any());
